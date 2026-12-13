@@ -30,3 +30,16 @@
 - Повний набір прикладних модульних та інтеграційних тестів (22 тестові модулі, включно з `test_flows`, `test_journal_roster`, `test_site_audit`, `test_test_access`, `test_best_grade_export`, `test_updates`, `test_multiclass_launch`): **171 тест пройдено успішно** (`OK`, 51.4 с).
 - Перевірка середовища `scripts/check_runtime.py`: `Application import and templates OK: 1.9.0`.
 - Поматрична перевірка `app/static/js/qr.js` у headless Edge проти еталонного кодувальника `qrcode` (версії 4, 5 та 8): побітовий збіг `EXACT_MATCH = True`.
+
+## Розгортання на сервері 192.168.1.13 та додаткові перевірки
+
+- **Розгортання (`http://192.168.1.13:8000`)**:
+  - Створено консистентну резервну копію бази PostgreSQL і томів файлів: `/home/yrsadmin/school_test/backups/2026-12-13_15-48-59-release-1.9.0`.
+  - Зібрано та запущено образ `schooltest5-app:1.9.0-5a8f64a` (`school_test-app-1` у статусі `healthy`, мережеві аліаси інтеграції `app`, `schooltest-api` збережено, ротація залишила 5 останніх образів).
+  - На живій БД PostgreSQL підтверджено наявність нових колонок: `tests.class_names`, `test_sessions.class_name`, `test_sessions.shared_code`, `test_sessions.scheduled_start_at`.
+  - Усі перевірені ендпоінти та статичні ресурси (`GET /api/version`, `/healthz`, `/student/login`, `/teacher/login`, `/static/js/qr.js?v=1.9.0`, `teacher-lists.js`, `test-settings.js`, `styles.css`, `teacher.css`) повертають HTTP `200` з `X-App-Version: 1.9.0`.
+- **Тести, які не запускалися на Windows**:
+  - Контейнерні Linux-тести (`test_submission_time.py` з `time.tzset()`, `test_cloud_archive.py`, `test_cloud_graph.py`, `test_cloud_records.py`, `test_cloud_transports.py`, `test_migration.py`, `test_multiclass_launch.py`): **57 тестів пройдено (`OK`, 4.48 с)**.
+  - Серверні тести скриптів обслуговування (`tests/test_maintenance.py` на Linux-хості): **16 тестів пройдено (`OK`, 9.90 с)**.
+  - Ізольована перевірка PostgreSQL 16 (`tests/compose.runtime.yaml`: `runtime_postgres_check.py` + `migration_postgres_check.py`): перевірено драйвери `postgresql`, `psycopg`, `psycopg2`, оновлення застарілої схеми, міграцію з SQLite та HTTP-сценарії (`PASS ... 1.9.0`).
+  - Реальний браузерний E2E-прогін (headless Microsoft Edge через CDP проти ізольованого локального сервера): перевірено вибір кількох класів прапорцями, динамічний лічильник `Обрано: 2`, перемикання кнопки `Запустити сесію` / `Запустити сесії (2)`, спільне посилання + рендер SVG QR-коду, динамічне завантаження списку учнів `7-А` та блокування `7-Б` із живим таймером (`00:29:41`).
