@@ -367,6 +367,48 @@ class MultiClassLaunchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("launch_error=", location)
         self.assertEqual(self.db.query(models.TestSession).filter_by(test_id=test.id).count(), 0)
 
+    async def test_sessions_list_avoids_distinct_on_json_and_renders_multiclass(self):
+        from sqlalchemy import event
+        from app.database import engine
+        from app.services import teacher_list_service
+
+        self._seed_two_classes()
+        test = self._make_test("Сесії для списку", ["7-А", "7-Б"])
+        session_service.start_launch_sessions(
+            self.db, test, [{"class_name": "7-А"}, {"class_name": "7-Б"}]
+        )
+
+        statements = []
+        def track(*args):
+            statements.append(args[2])
+
+        event.listen(engine, "before_cursor_execute", track)
+        try:
+            for kind in ("sessions", "tests"):
+                teacher_list_service.build_list(
+                    self.db, self.owner.id, kind, page=1, per_page=20,
+                    tab="active", search="", class_filter="", state="all",
+                )
+        finally:
+            event.remove(engine, "before_cursor_execute", track)
+
+        for sql in statements:
+            upper = sql.upper()
+            if "DISTINCT" in upper:
+                self.assertNotIn("CLASS_NAMES", upper)
+
+        status, html, _ = await fixtures.http("GET", "/teacher/sessions", cookie=self.teacher_cookie)
+        self.assertEqual(status, 200)
+        self.assertIn("Сесії для списку", html)
+        self.assertIn("7-А", html)
+        self.assertIn("7-Б", html)
+
+        filtered_status, filtered_html, _ = await fixtures.http(
+            "GET", "/teacher/sessions?class_filter=7-%D0%91", cookie=self.teacher_cookie
+        )
+        self.assertEqual(filtered_status, 200)
+        self.assertIn("Сесії для списку", filtered_html)
+
 
 if __name__ == "__main__":
     unittest.main()

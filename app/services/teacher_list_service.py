@@ -60,12 +60,18 @@ def build_list(db, teacher_id, kind, *, page, per_page, tab, search, class_filte
                     class_set.add(cleaned)
 
     if kind == "sessions":
-        for row_class_name, row_class_names, row_sess_cls in db.query(
-            test.class_name, test.class_names, session.class_name
-        ).select_from(test).outerjoin(session).filter(test.teacher_id == teacher_id).distinct().all():
+        # One query for test-level and session-level class labels. Do not add
+        # DISTINCT here: tests.class_names is JSON and PostgreSQL has no equality
+        # operator for json. class_set de-duplicates the rows in Python instead.
+        for row_class_name, row_class_names, row_sess_cls, row_roster_cls in db.query(
+            test.class_name, test.class_names, session.class_name, models.RosterClass.name
+        ).select_from(test).outerjoin(session).outerjoin(
+            models.RosterClass, session.roster_class_id == models.RosterClass.id
+        ).filter(test.teacher_id == teacher_id).all():
             add_class_items(row_class_name, row_class_names)
-            if row_sess_cls and row_sess_cls.strip():
-                class_set.add(row_sess_cls.strip())
+            for extra_cls in (row_sess_cls, row_roster_cls):
+                if extra_cls and extra_cls.strip():
+                    class_set.add(extra_cls.strip())
     else:
         for row_class_name, row_class_names in db.query(test.class_name, test.class_names).filter(
             test.teacher_id == teacher_id

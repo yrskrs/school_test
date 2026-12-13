@@ -73,6 +73,9 @@ with SessionLocal() as db:
     assert notifications['count'] == 1
     print('PostgreSQL matching notifications: normalized duplicate and HTTP 200 OK')
     http("/")  # Existing teachers: student login page renders too.
+    http("/teacher/tests", cookie=teacher_cookie)
+    http("/teacher/sessions", cookie=teacher_cookie)
+    http("/teacher/sessions?class_filter=7-%D0%90&state=running&sort=newest", cookie=teacher_cookie)
     http(f"/student/test/{attempt.id}", cookie=student_cookie)
     http(f"/teacher/sessions/{session.id}/monitor", cookie=teacher_cookie)
     http(f"/student/test/{attempt.id}/save-answer", {
