@@ -6,6 +6,7 @@ from sqlalchemy import case, func, or_
 from sqlalchemy.orm import joinedload
 
 from app import models
+from app.services.class_labels import class_match_prefilter
 from app.services.roster_service import teacher_roster_classes
 
 
@@ -84,13 +85,27 @@ def build_list(db, teacher_id, kind, *, page, per_page, tab, search, class_filte
             terms.append(contains(session.shared_code))
         query = query.filter(or_(*terms))
     if class_filter:
+        # Narrow rows in SQL, then keep the exact Python attribution check.
         if kind == "tests":
+            query = query.filter(or_(
+                test.class_name == class_filter,
+                test.class_name.contains(class_filter),
+                test.class_names.is_not(None),
+            ))
             matching_ids = [
                 item.id for item in query.all()
                 if _test_matches_class(item, class_filter)
             ]
             query = query.filter(test.id.in_(matching_ids)) if matching_ids else query.filter(test.id == -1)
         else:
+            query = query.outerjoin(
+                models.RosterClass, session.roster_class_id == models.RosterClass.id
+            ).filter(class_match_prefilter(
+                class_filter,
+                session_model=models.TestSession,
+                test_model=test,
+                roster_model=models.RosterClass,
+            ))
             matching_ids = [
                 item.id for item in query.options(joinedload(session.test), joinedload(session.roster_class)).all()
                 if (item.display_class_name or '').strip() == class_filter or _test_matches_class(item.test, class_filter)

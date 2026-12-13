@@ -16,6 +16,7 @@ if str(_TESTS_DIR) not in sys.path:
 import test_flows as fixtures
 from sqlalchemy import create_engine, inspect, text
 from app import crud, models
+from app.services import session_service
 from app.services.startup_schema import ensure_legacy_columns
 from app.time_utils import kyiv_time, stored_from_kyiv, stored_now
 
@@ -266,6 +267,105 @@ class MultiClassLaunchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("class_names", {c["name"] for c in insp.get_columns("tests")})
         sess_cols = {c["name"] for c in insp.get_columns("test_sessions")}
         self.assertTrue({"class_name", "shared_code", "scheduled_start_at"}.issubset(sess_cols))
+        # upgraded databases must receive the shared-code index that fresh ones get
+        self.assertIn(
+            "ix_test_sessions_shared_code",
+            {index["name"] for index in insp.get_indexes("test_sessions")},
+        )
+
+    # ------------------------------------------------------------------
+    # Regressions found during the independent 1.9.0 verification
+    # ------------------------------------------------------------------
+
+    def _make_test(self, title, classes):
+        return crud.create_test(self.db, self.owner.id, {
+            "title": title,
+            "class_name": ", ".join(classes),
+            "class_names": list(classes),
+            "questions": [{
+                "question_type": "single_choice",
+                "question_text": "Питання 1",
+                "order_index": 0,
+                "options": [
+                    {"option_text": "Так", "is_correct": True, "order_index": 0},
+                    {"option_text": "Ні", "is_correct": False, "order_index": 1},
+                ],
+            }],
+        })
+
+    async def test_shared_page_js_flags_come_from_template_context(self):
+        """A {% set %} in the content block is invisible in the scripts block."""
+        self._seed_two_classes()
+        test = self._make_test("Спільне посилання JS", ["7-А", "7-Б"])
+        sessions, shared_code = session_service.start_launch_sessions(self.db, test, [
+            {"class_name": "7-А"},
+            {"class_name": "7-Б", "scheduled_start_at": stored_now() + dt.timedelta(hours=1)},
+        ], link_mode="single")
+        _, page, _ = await fixtures.http("GET", f"/student/login?code={shared_code}")
+        self.assertIn("let isGroupMode = true;", page)
+        self.assertIn("let isScheduledLocked = false;", page)
+
+        locked = next(s for s in sessions if s.display_class_name == "7-Б")
+        _, locked_page, _ = await fixtures.http("GET", f"/student/login?code={locked.access_code}")
+        self.assertIn("let isScheduledLocked = true;", locked_page)
+
+    async def test_monitor_qr_markup_survives_quoted_titles(self):
+        self._seed_two_classes()
+        test = self._make_test("Контрольна: Ім'я та прізвище", ["7-А"])
+        sessions, _ = session_service.start_launch_sessions(self.db, test, [{"class_name": "7-А"}])
+        status, page, _ = await fixtures.http(
+            "GET", f"/teacher/sessions/{sessions[0].id}/monitor", cookie=self.teacher_cookie
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("data-monitor-qr=", page)
+        self.assertNotIn('onclick="openMonitorQr(', page)
+        self.assertIn("data-qr-title=\"Контрольна: Ім&#39;я та прізвище\"", page)
+
+    async def test_journal_class_filter_keeps_exact_attribution(self):
+        c1, c2 = self._seed_two_classes()[:2]
+        test = self._make_test("Журнал фільтр", ["7-А", "7-Б"])
+        sessions, _ = session_service.start_launch_sessions(
+            self.db, test, [{"class_name": "7-А"}, {"class_name": "7-Б"}]
+        )
+        by_class = {s.display_class_name: s for s in sessions}
+        for class_name, student_id, student_name in (
+            ("7-А", 1, "Авраменко Олена"),
+            ("7-Б", 2, "Бойко Тарас"),
+        ):
+            attempt = crud.create_attempt(
+                self.db,
+                session_id=by_class[class_name].id,
+                student_name=student_name,
+                roster_student_id=student_id,
+            )
+            attempt.status = models.AttemptStatus.finished
+            attempt.score = 1
+            self.db.commit()
+
+        _, page_a, _ = await fixtures.http("GET", "/teacher/journal?class_name=7-%D0%90", cookie=self.teacher_cookie)
+        _, page_b, _ = await fixtures.http("GET", "/teacher/journal?class_name=7-%D0%91", cookie=self.teacher_cookie)
+        self.assertIn("Авраменко Олена", page_a)
+        self.assertNotIn("Бойко Тарас", page_a)
+        self.assertIn("Бойко Тарас", page_b)
+        self.assertNotIn("Авраменко Олена", page_b)
+        # the filter dropdown still offers both classes
+        self.assertIn("7-А", page_a)
+        self.assertIn("7-Б", page_a)
+
+    async def test_single_start_session_rejects_class_outside_test(self):
+        self._seed_two_classes()
+        test = self._make_test("Один клас", ["7-А"])
+        launched = await fixtures.http(
+            "POST",
+            f"/teacher/tests/{test.id}/start-session",
+            {"class_name": "9-З"},
+            cookie=self.teacher_cookie,
+            form=True,
+        )
+        self.assertEqual(launched[0], 303)
+        location = launched[2][b"location"].decode()
+        self.assertIn("launch_error=", location)
+        self.assertEqual(self.db.query(models.TestSession).filter_by(test_id=test.id).count(), 0)
 
 
 if __name__ == "__main__":

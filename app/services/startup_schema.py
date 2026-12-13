@@ -26,3 +26,20 @@ def ensure_legacy_columns(engine):
                 # surface instead of leaving PostgreSQL in an aborted transaction.
                 with engine.begin() as connection:
                     connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {declaration}"))
+
+    # Model-declared indexes are created by create_all only on fresh databases;
+    # add the ones introduced after the table already existed.
+    legacy_indexes = {
+        "test_sessions": {
+            "ix_test_sessions_shared_code": "CREATE INDEX IF NOT EXISTS ix_test_sessions_shared_code ON test_sessions (shared_code)",
+        },
+    }
+    inspector = inspect(engine)
+    for table, definitions in legacy_indexes.items():
+        if not inspector.has_table(table):
+            continue
+        present_indexes = {index["name"] for index in inspector.get_indexes(table)}
+        for name, statement in definitions.items():
+            if name not in present_indexes:
+                with engine.begin() as connection:
+                    connection.execute(text(statement))

@@ -48,10 +48,10 @@
       <button class="btn btn-sm btn-secondary" onclick="copyJoinLink('{{ session.access_code }}')" title="Скопіювати посилання для учнів">
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
       </button>
-      <button class="btn btn-sm btn-secondary" type="button" onclick="openMonitorQr('{{ session.access_code }}', '{{ test.title | e }}', '{{ (session.display_class_name or 'Клас не вказано') | e }}')" title="Показати QR-код">QR</button>
+      <button class="btn btn-sm btn-secondary" type="button" data-monitor-qr="{{ session.access_code }}" data-qr-title="{{ test.title }}" data-qr-subtitle="{{ session.display_class_name or 'Клас не вказано' }}" title="Показати QR-код">QR</button>
     </div>
     {% if session.shared_code %}
-    <span class="text-muted" style="margin-top:0.25rem;">Спільний код: <strong>{{ session.shared_code }}</strong> <button type="button" class="btn btn-sm btn-secondary" style="padding:0.1rem 0.4rem;font-size:0.75rem;" onclick="openMonitorQr('{{ session.shared_code }}', '{{ test.title | e }}', 'Спільне посилання')">QR</button></span>
+    <span class="text-muted" style="margin-top:0.25rem;">Спільний код: <strong>{{ session.shared_code }}</strong> <button type="button" class="btn btn-sm btn-secondary" style="padding:0.1rem 0.4rem;font-size:0.75rem;" data-monitor-qr="{{ session.shared_code }}" data-qr-title="{{ test.title }}" data-qr-subtitle="Спільне посилання">QR</button></span>
     {% endif %}
     {% if session.scheduled_start_at %}
     <span class="text-muted" style="margin-top:0.25rem;">{{ 'Відкриється' if session.is_scheduled_locked else 'Відкрито з' }}: <strong>{{ session.scheduled_start_at|kyiv_datetime('%d.%m.%Y %H:%M') }}</strong></span>
@@ -330,6 +330,15 @@
     const url = `${window.location.origin}/student/login?code=${encodeURIComponent(code)}`;
     window.SchoolTestQR.openZoomModal({ code, url, title, subtitle });
   }
+  document.querySelectorAll('[data-monitor-qr]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      openMonitorQr(
+        button.dataset.monitorQr,
+        button.dataset.qrTitle || '',
+        button.dataset.qrSubtitle || '',
+      );
+    });
+  });
 </script>
 <script src="/static/js/monitor.js?v={{ app_version }}-focus-20261107"></script>
 {% endblock %}

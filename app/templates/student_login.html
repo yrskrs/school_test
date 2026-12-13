@@ -193,8 +193,10 @@
 
   let hasRoster = {{ 'true' if roster_available else 'false' }};
   let allowOutsideClass = {{ 'true' if allow_outside_class else 'false' }};
-  let isGroupMode = {{ 'true' if is_group_mode else 'false' }};
-  let isScheduledLocked = {{ 'true' if is_locked else 'false' }};
+  // Computed from the template context: block-scoped template variables are not
+  // visible here, which previously left the shared-class picker hidden on load.
+  let isGroupMode = {{ 'true' if (group_sessions | default([], true) | length) > 0 else 'false' }};
+  let isScheduledLocked = {{ 'true' if (schedule_info | default({}, true)).locked else 'false' }};
   let initialSchedule = {{ (schedule_info if schedule_info is defined else {'locked': false}) | tojson }};
   let revision = 0;
   let loading = false;
@@ -485,7 +487,7 @@
         hasRoster = false;
         allowOutsideClass = false;
         clearSessionInfo();
-        rosterError = 'Не вдалося отримати список учнів. Перевірьте зв’язок і повторіть введення коду.';
+        rosterError = 'Не вдалося отримати список учнів. Перевірте зв’язок і повторіть введення коду.';
       }
       showStatus(rosterError || 'Не вдалося оновити список. Показано останній отриманий список учнів.');
     } finally {

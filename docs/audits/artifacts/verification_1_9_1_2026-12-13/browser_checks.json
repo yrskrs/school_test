@@ -1,0 +1,444 @@
+{
+  "release": "1.9.1",
+  "runs": [
+    {
+      "file": "e2e_results.json",
+      "label": "browser flows (launch modal, links, countdown, unlock, shared link)",
+      "passed": 23,
+      "total": 23,
+      "checks": [
+        {
+          "name": "teacher login returns session cookie",
+          "ok": true,
+          "detail": {
+            "status": 303,
+            "cookies": [
+              "teacher_session=\"eyJpZCI6IDEsICJ1IjogImFkbWluIiwgInQiOiAxNzk3MTcxNzc4LCAibiI6ICJ4NExDMEtFUWtfZFdsU3hkcmI2Ml9xYnVGakVuZDRVcEY1Yk0xR3dGMGxzIn0=.622dca9570e5a2ba5829dab1a620bb7edc8a9ce85827787a8bcb475756d42df9\"; HttpOnly; Max-Age=28800; Path=/; SameSite=lax"
+            ]
+          }
+        },
+        {
+          "name": "tests list renders launch modal shell",
+          "ok": true
+        },
+        {
+          "name": "launch config modal opens",
+          "ok": true
+        },
+        {
+          "name": "two class cards with per-class controls",
+          "ok": true,
+          "detail": {
+            "cards": 2,
+            "classes": [
+              "7-А",
+              "7-Б"
+            ],
+            "badgeTexts": [
+              "7-А",
+              "7-Б"
+            ],
+            "modes": [
+              "now",
+              "now"
+            ],
+            "dates": [
+              "2026-12-13",
+              "2026-12-13"
+            ],
+            "submitText": "Запустити сесії (2)",
+            "linkModeVisible": true,
+            "bulkVisible": true,
+            "singleDisabled": false
+          }
+        },
+        {
+          "name": "launch button reflects both classes",
+          "ok": true,
+          "detail": "Запустити сесії (2)"
+        },
+        {
+          "name": "link mode selector offered for multi-class",
+          "ok": true
+        },
+        {
+          "name": "per-class lesson date defaults to today",
+          "ok": true,
+          "detail": [
+            "2026-12-13",
+            "2026-12-13"
+          ]
+        },
+        {
+          "name": "scheduled mode reveals datetime input prefilled",
+          "ok": true,
+          "detail": {
+            "hidden": false,
+            "value": "2026-12-13T16:22",
+            "lessonDate": "2026-12-13"
+          }
+        },
+        {
+          "name": "launch links modal opens after real POST",
+          "ok": true
+        },
+        {
+          "name": "shared-link result card has one link and a rendered QR",
+          "ok": true,
+          "detail": {
+            "cards": 1,
+            "ids": [
+              "http://127.0.0.1:8765/student/login?code=899174"
+            ],
+            "qrPaths": [
+              7795
+            ],
+            "svgCount": 1,
+            "sharedRows": 2,
+            "title": "Запущено сесій: 2"
+          }
+        },
+        {
+          "name": "shared student URL embeds the shared code",
+          "ok": true,
+          "detail": [
+            "http://127.0.0.1:8765/student/login?code=899174"
+          ]
+        },
+        {
+          "name": "QR zoom modal renders a large QR and URL",
+          "ok": true,
+          "detail": {
+            "open": true,
+            "svg": true,
+            "pathLen": 7795,
+            "url": "http://127.0.0.1:8765/student/login?code=899174"
+          }
+        },
+        {
+          "name": "locked page shows countdown card",
+          "ok": true,
+          "detail": {
+            "cardHidden": false,
+            "timer": "01:59:47",
+            "submitDisplay": "none",
+            "submitDisabled": true,
+            "rosterDisplay": "none",
+            "hasStudentNames": false
+          }
+        },
+        {
+          "name": "countdown timer ticking (not placeholder)",
+          "ok": true,
+          "detail": "01:59:47"
+        },
+        {
+          "name": "login submit hidden while locked",
+          "ok": true,
+          "detail": {
+            "cardHidden": false,
+            "timer": "01:59:47",
+            "submitDisplay": "none",
+            "submitDisabled": true,
+            "rosterDisplay": "none",
+            "hasStudentNames": false
+          }
+        },
+        {
+          "name": "roster not exposed while locked",
+          "ok": true,
+          "detail": {
+            "cardHidden": false,
+            "timer": "01:59:47",
+            "submitDisplay": "none",
+            "submitDisabled": true,
+            "rosterDisplay": "none",
+            "hasStudentNames": false
+          }
+        },
+        {
+          "name": "page unlocks automatically after scheduled time",
+          "ok": true,
+          "detail": {
+            "initiallyLocked": true,
+            "unlocked": {
+              "rosterVisible": true,
+              "submitVisible": true,
+              "submitDisabled": false,
+              "lockHidden": true,
+              "options": [
+                "— Оберіть себе зі списку —",
+                "Авраменко Олена"
+              ]
+            }
+          }
+        },
+        {
+          "name": "roster list appears after unlock",
+          "ok": true,
+          "detail": [
+            "— Оберіть себе зі списку —",
+            "Авраменко Олена"
+          ]
+        },
+        {
+          "name": "shared link shows class picker with both classes",
+          "ok": true,
+          "detail": {
+            "visible": true,
+            "disabled": false,
+            "options": [
+              "— Оберіть ваш клас —",
+              "7-А",
+              "7-Б (початок 13.12.2026 о 19:22)"
+            ],
+            "values": [
+              "743865",
+              "277374"
+            ],
+            "rosterHidden": true
+          }
+        },
+        {
+          "name": "locked class annotated in picker",
+          "ok": true,
+          "detail": [
+            "— Оберіть ваш клас —",
+            "7-А",
+            "7-Б (початок 13.12.2026 о 19:22)"
+          ]
+        },
+        {
+          "name": "selecting 7-А loads that class roster",
+          "ok": true,
+          "detail": {
+            "options": [
+              "— Оберіть себе зі списку —",
+              "Авраменко Олена"
+            ],
+            "hidden": true
+          }
+        },
+        {
+          "name": "selecting scheduled class shows countdown",
+          "ok": true,
+          "detail": {
+            "timer": "02:59:24",
+            "roster": "none"
+          }
+        },
+        {
+          "name": "no uncaught page errors during the whole run",
+          "ok": true,
+          "detail": []
+        }
+      ]
+    },
+    {
+      "file": "e2e_results2.json",
+      "label": "teacher page sweep, class picker, monitor QR with apostrophe",
+      "passed": 18,
+      "total": 18,
+      "checks": [
+        {
+          "name": "page loads without JS errors: /teacher/dashboard",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/dashboard",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/tests?tab=active",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/tests?tab=active",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/tests?tab=archive",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/tests?tab=archive",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/sessions?tab=active",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/sessions?tab=active",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/journal",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/journal",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/integrations",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/integrations",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/profile",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/profile",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/backups",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/backups",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/logs",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/logs",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/updates",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/updates",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/about",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/about",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/tests/create",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/tests/create",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/tests/1/edit",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/tests/1/edit",
+            "errs": []
+          }
+        },
+        {
+          "name": "page loads without JS errors: /teacher/sessions/1/monitor",
+          "ok": true,
+          "detail": {
+            "landed": "/teacher/sessions/1/monitor",
+            "errs": []
+          }
+        },
+        {
+          "name": "create page renders multi-class checkboxes",
+          "ok": true,
+          "detail": {
+            "count": 2,
+            "values": [
+              "7-А",
+              "7-Б"
+            ],
+            "visible": [
+              true,
+              true
+            ]
+          }
+        },
+        {
+          "name": "tests list class filter shows multi-class test",
+          "ok": true
+        },
+        {
+          "name": "monitor QR button works with apostrophe title",
+          "ok": true,
+          "detail": {
+            "button": {
+              "code": "798585",
+              "title": "Контрольна: Ім'я та прізвище"
+            },
+            "modal": {
+              "open": true,
+              "svg": true,
+              "code": "798585",
+              "title": "Контрольна: Ім'я та прізвище"
+            },
+            "errs": []
+          }
+        },
+        {
+          "name": "shared link page exposes class picker in a real browser",
+          "ok": true,
+          "detail": {
+            "groupDisplay": "block",
+            "selectDisabled": false,
+            "submitDisabled": true,
+            "submitDisplay": "inline-flex",
+            "manualNameVisible": false
+          }
+        }
+      ]
+    },
+    {
+      "file": "e2e_xss_results.json",
+      "label": "hostile class-name/title rendering in the links modal",
+      "passed": 3,
+      "total": 3,
+      "checks": [
+        {
+          "name": "hostile class name stays plain text in the links modal",
+          "ok": true,
+          "detail": {
+            "imgCount": 0,
+            "boldCount": 0,
+            "badgeTag": "SPAN",
+            "badgeText": "<img src=x onerror=window.__xss=1>, <b>7-Б</b>",
+            "subtitle": "<img src=x onerror=window.__xss=1>",
+            "titleTagCount": 0
+          }
+        },
+        {
+          "name": "hostile test title stays plain text",
+          "ok": true,
+          "detail": {
+            "imgCount": 0,
+            "boldCount": 0,
+            "badgeTag": "SPAN",
+            "badgeText": "<img src=x onerror=window.__xss=1>, <b>7-Б</b>",
+            "subtitle": "<img src=x onerror=window.__xss=1>",
+            "titleTagCount": 0
+          }
+        },
+        {
+          "name": "QR still renders for the shared link card",
+          "ok": true,
+          "detail": {
+            "qrPaths": 1
+          }
+        }
+      ]
+    }
+  ]
+}

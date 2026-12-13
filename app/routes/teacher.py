@@ -45,7 +45,7 @@ from app.services.test_file_service import (
 
 from app.services.logger_service import log_teacher_action, check_and_create_archive
 from app.services.teacher_list_service import test_class_choices
-from app.services.class_labels import parse_class_selection
+from app.services.class_labels import parse_class_selection, class_match_prefilter, collect_teacher_classes
 from app.services.test_edit_service import validate_editor_questions
 from app.services.attempt_progress import set_paused
 from app.services import attempt_progress
@@ -865,13 +865,23 @@ async def start_session(
         pass
 
     from app.services.roster_service import resolve_roster_class
+
+    def launch_error(message):
+        return RedirectResponse(
+            url=f"/teacher/tests/{test_id}/edit?{urlencode({'launch_error': message})}",
+            status_code=303,
+        )
+
+    target_classes = test.target_classes
+    if target_class and target_classes and target_class not in target_classes:
+        return launch_error(
+            f"Клас «{target_class}» не входить до списку класів цього тесту."
+        )
+
     _, roster_error = resolve_roster_class(db, test, explicit_class_name=target_class)
     error = test_service.validate_test_for_launch(test) or roster_error
     if error:
-        return RedirectResponse(
-            url=f"/teacher/tests/{test_id}/edit?{urlencode({'launch_error': error})}",
-            status_code=303,
-        )
+        return launch_error(error)
 
     session = session_service.start_new_session(
         db,
@@ -1998,13 +2008,7 @@ async def school_journal(
     date_to: Optional[str] = None,
 ):
     # Retrieve all unique class names for this teacher
-    class_set = set()
-    for t in db.query(models.Test).filter(models.Test.teacher_id == teacher.id).all():
-        class_set.update(t.target_classes)
-    for s in db.query(models.TestSession).join(models.Test).filter(models.Test.teacher_id == teacher.id).all():
-        if s.display_class_name:
-            class_set.add(s.display_class_name)
-    filter_classes = sorted(class_set)
+    filter_classes = collect_teacher_classes(db, teacher.id)
 
     # Query finished attempts
     query = db.query(models.StudentAttempt).join(models.TestSession).join(models.Test).filter(
@@ -2015,6 +2019,16 @@ async def school_journal(
             models.AttemptStatus.stopped
         ])
     )
+    if class_name:
+        # Narrow in SQL first; the exact attribution check below stays authoritative.
+        query = query.outerjoin(
+            models.RosterClass, models.TestSession.roster_class_id == models.RosterClass.id
+        ).filter(class_match_prefilter(
+            class_name,
+            session_model=models.TestSession,
+            test_model=models.Test,
+            roster_model=models.RosterClass,
+        ))
 
     from datetime import datetime
     if date_from:
@@ -2107,6 +2121,16 @@ async def school_journal_export(
             models.AttemptStatus.stopped
         ])
     )
+    if class_name:
+        # Narrow in SQL first; the exact attribution check below stays authoritative.
+        query = query.outerjoin(
+            models.RosterClass, models.TestSession.roster_class_id == models.RosterClass.id
+        ).filter(class_match_prefilter(
+            class_name,
+            session_model=models.TestSession,
+            test_model=models.Test,
+            roster_model=models.RosterClass,
+        ))
 
     from datetime import datetime
     if date_from:

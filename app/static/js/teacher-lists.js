@@ -349,12 +349,14 @@ function initTestLaunchModals() {
   function createLinkResultCard({ title, badgeText, statusText, statusClass, code, url, monitorUrl }) {
     const card = document.createElement('div');
     card.className = 'launched-link-card';
+    // Only static markup goes through innerHTML; every server-provided value is
+    // assigned with textContent so class names or titles cannot inject markup.
     card.innerHTML = `
       <div class="launched-link-main">
         <div class="launched-link-head">
-          <span class="badge">${badgeText}</span>
-          <span class="badge badge-status ${statusClass}">${statusText}</span>
-          <span class="badge badge-code">${code}</span>
+          <span class="badge" data-link-badge></span>
+          <span class="badge badge-status" data-link-status></span>
+          <span class="badge badge-code" data-link-code></span>
         </div>
         <div class="launched-link-title"></div>
         <div class="launched-link-url-row">
@@ -363,7 +365,6 @@ function initTestLaunchModals() {
           <button type="button" class="btn btn-sm btn-secondary" data-copy-raw-code>Копіювати код</button>
         </div>
         <div class="launched-link-footer">
-          ${monitorUrl ? `<a class="btn btn-sm btn-secondary" href="${monitorUrl}">Відкрити моніторинг →</a>` : ''}
           <button type="button" class="btn btn-sm btn-secondary" data-zoom-qr>Збільшити QR-код</button>
         </div>
       </div>
@@ -371,6 +372,18 @@ function initTestLaunchModals() {
         <button type="button" class="qr-thumb-btn" data-zoom-qr title="Натисніть, щоб збільшити QR-код"></button>
       </div>
     `;
+    card.querySelector('[data-link-badge]').textContent = badgeText || '';
+    const statusEl = card.querySelector('[data-link-status]');
+    statusEl.textContent = statusText || '';
+    if (statusClass) statusEl.classList.add(statusClass);
+    card.querySelector('[data-link-code]').textContent = code || '';
+    if (monitorUrl) {
+      const monitorLink = document.createElement('a');
+      monitorLink.className = 'btn btn-sm btn-secondary';
+      monitorLink.href = monitorUrl;
+      monitorLink.textContent = 'Відкрити моніторинг →';
+      card.querySelector('.launched-link-footer').prepend(monitorLink);
+    }
     card.querySelector('.launched-link-title').textContent = title;
     card.querySelector('.launched-link-input').value = url;
     card.querySelector('[data-copy-url]').addEventListener('click', () => {
@@ -435,10 +448,13 @@ function initTestLaunchModals() {
             <span class="badge"></span>
             <span class="text-muted" style="font-size:0.88rem;margin-left:0.4rem;"></span>
           </div>
-          <a class="btn btn-sm btn-secondary" href="/teacher/sessions/${s.id}/monitor">Моніторинг (${s.access_code}) →</a>
+          <a class="btn btn-sm btn-secondary"></a>
         `;
         row.querySelector('.badge').textContent = s.class_name;
         row.querySelector('.text-muted').textContent = timeText;
+        const monitorLink = row.querySelector('a');
+        monitorLink.href = `/teacher/sessions/${s.id}/monitor`;
+        monitorLink.textContent = `Моніторинг (${s.access_code}) →`;
         ul.appendChild(row);
       });
       listWrap.appendChild(ul);

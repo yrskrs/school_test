@@ -1,0 +1,48 @@
+{
+  "base": "http://192.168.1.13:8000",
+  "assets": [
+    {
+      "path": "static/js/qr.js",
+      "local_sha256": "078e4931e947f20c643d268b1676f4aeec83a720cb4734737ab4be6a58989472",
+      "remote_sha256": "078e4931e947f20c643d268b1676f4aeec83a720cb4734737ab4be6a58989472",
+      "identical_bytes": true,
+      "identical_after_newline_normalization": true,
+      "x_app_version": "1.9.0"
+    },
+    {
+      "path": "static/js/teacher-lists.js",
+      "local_sha256": "ec11237a281b470db3d8192344d26731df30137b6af3914503329dfbfbe525f0",
+      "remote_sha256": "ec11237a281b470db3d8192344d26731df30137b6af3914503329dfbfbe525f0",
+      "identical_bytes": true,
+      "identical_after_newline_normalization": true,
+      "x_app_version": "1.9.0"
+    },
+    {
+      "path": "static/js/test-settings.js",
+      "local_sha256": "ded92104ef30175e28aede4c3163ddf7c11a2b5c8a53fb7d59d544203ddf6495",
+      "remote_sha256": "049a66f7998629b152cfe1c64b798934654c65a14f56be0f19f97c0335365ddf",
+      "identical_bytes": false,
+      "identical_after_newline_normalization": true,
+      "x_app_version": "1.9.0"
+    },
+    {
+      "path": "static/css/teacher.css",
+      "local_sha256": "1cc88dc664a363e803dbb68501e9c3bf494cdb64a87825caa70c81079bd00184",
+      "remote_sha256": "8d39b0fa7c963e6d60daed151b122a516addcca15f5dbe9fb754c183370e1bc1",
+      "identical_bytes": false,
+      "identical_after_newline_normalization": true,
+      "x_app_version": "1.9.0"
+    },
+    {
+      "path": "static/css/styles.css",
+      "local_sha256": "59caedb268efa6317aab210bf3f59a07201d012dde3693a79986e8572c6e9425",
+      "remote_sha256": "bb509c31efa3adc0f6dec84356773c0c5df180a0b1bf1e738403de1e368b8dfd",
+      "identical_bytes": false,
+      "identical_after_newline_normalization": true,
+      "x_app_version": "1.9.0"
+    }
+  ],
+  "api_version": {
+    "version": "1.9.0"
+  }
+}

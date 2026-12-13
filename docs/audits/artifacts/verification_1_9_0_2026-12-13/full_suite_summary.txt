@@ -1,0 +1,22 @@
+Full unittest suite on Windows (scratch/verify_full_suite.log)
+Ran 240 tests in 58.787s
+FAILED (errors=11)
+
+Errors (all environment-specific, reproduced identically at baseline a390bd2):
+- test_backup_failure_aborts_update_and_restarts_previous_container (test_maintenance.Scripts.test_backup_failure_aborts_update_and_restarts_previous_container)
+- test_backup_is_private_even_with_public_output_directory_and_umask (test_maintenance.Scripts.test_backup_is_private_even_with_public_output_directory_and_umask)
+- test_failed_fetch_or_dirty_tree_does_not_stop_app (test_maintenance.Scripts.test_failed_fetch_or_dirty_tree_does_not_stop_app)
+- test_inspect_failure_does_not_continue_as_stopped (test_maintenance.Scripts.test_inspect_failure_does_not_continue_as_stopped)
+- test_readiness_failure_leaves_deployed_app_stopped (test_maintenance.Scripts.test_readiness_failure_leaves_deployed_app_stopped)
+- test_restore_database_failure_does_not_restore_files_or_start_app (test_maintenance.Scripts.test_restore_database_failure_does_not_restore_files_or_start_app)
+- test_restore_rejects_bad_checksum_before_docker_mutation (test_maintenance.Scripts.test_restore_rejects_bad_checksum_before_docker_mutation)
+- test_restore_safety_backup_failure_does_not_drop_database (test_maintenance.Scripts.test_restore_safety_backup_failure_does_not_drop_database)
+- test_restore_success (test_maintenance.Scripts.test_restore_success)
+- test_update_success_and_upload_migration (test_maintenance.Scripts.test_update_success_and_upload_migration)
+- test_storage_does_not_depend_on_container_timezone (test_submission_time.TimeConversions.test_storage_does_not_depend_on_container_timezone)
+
+Baseline (a390bd2) runs:
+- test_maintenance: Ran 16 tests, FAILED (errors=10) -> bash is not installed on this Windows host
+- test_submission_time: Ran 7 tests, FAILED (errors=1) -> time.tzset() is unavailable on Windows
+
+New module: test_multiclass_launch -> Ran 4 tests, OK
