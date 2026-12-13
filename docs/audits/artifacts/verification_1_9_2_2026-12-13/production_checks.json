@@ -1,0 +1,47 @@
+{
+  "base": "http://192.168.1.13:8000",
+  "checks": [
+    {
+      "path": "/healthz",
+      "status": 200,
+      "x_app_version": "1.9.2",
+      "length": 33
+    },
+    {
+      "path": "/api/version",
+      "status": 200,
+      "x_app_version": "1.9.2",
+      "length": 19
+    },
+    {
+      "path": "/student/login",
+      "status": 200,
+      "x_app_version": "1.9.2",
+      "length": 57608
+    },
+    {
+      "path": "/teacher/login",
+      "status": 200,
+      "x_app_version": "1.9.2",
+      "length": 37226
+    },
+    {
+      "path": "/static/js/qr.js",
+      "status": 200,
+      "x_app_version": "1.9.2",
+      "matches_repository": true
+    },
+    {
+      "path": "/static/js/teacher-lists.js",
+      "status": 200,
+      "x_app_version": "1.9.2",
+      "matches_repository": true
+    },
+    {
+      "path": "/static/css/teacher.css",
+      "status": 200,
+      "x_app_version": "1.9.2",
+      "matches_repository": true
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+ Container schooltest_runtime_192-postgres-1 Running 
+ Container schooltest_runtime_192-app-1 Running 
+ Container schooltest_runtime_192-postgres-1 Waiting 
+ Container schooltest_runtime_192-postgres-1 Healthy 
+ Container schooltest_runtime_192-app-1 Waiting 
+ Container schooltest_runtime_192-app-1 Healthy 
+ Container schooltest_runtime_192-checks-run-4be7c8759e69 Creating 
+ Container schooltest_runtime_192-checks-run-4be7c8759e69 Created 
+PostgreSQL connection OK: postgresql
+PostgreSQL connection OK: postgresql+psycopg
+PostgreSQL connection OK: postgresql+psycopg2
+PostgreSQL matching notifications: normalized duplicate and HTTP 200 OK
+PostgreSQL legacy schema upgrade and repeated startup OK
+Migration: source preserved, rows/FKs copied, next IDs correct, occupied target refused
+Migration: invalid FK rolls back copied rows and newly created tables
+PASS: Python 3.11 image, PostgreSQL drivers, HTTP testing flows and SQLite migration (1.9.2)

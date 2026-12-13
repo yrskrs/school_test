@@ -1,0 +1,5 @@
+teachers: [1]
+teacher=1 kind=tests total=1 classes=['10В', '5А', '5Б', '6А', '6Б']
+teacher=1 kind=sessions total=37 classes=['10В', '5А', '5Б', '6-А', '6А']
+teacher=1 sessions class_filter='6А, 6Б' total=6 classes=['10В', '5А', '5Б', '6-А', '6А']
+PRODUCTION_BUILD_LIST_OK

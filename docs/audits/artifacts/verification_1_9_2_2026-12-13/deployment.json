@@ -1,0 +1,25 @@
+{
+  "server": "192.168.1.13",
+  "base_url": "http://192.168.1.13:8000",
+  "deployed_at": "2026-12-13T16:52:42+02:00",
+  "deployed_via": "scripts/update.sh (git pull, backup, docker compose build/up, readiness, retention)",
+  "git_commit": "d8a749fa47463ed00f11ea6a9e828f07351bc6c4",
+  "image": "schooltest5-app:1.9.2",
+  "image_id": "sha256:09be135a156e46cbad499b9d575dcfb0ec7f556acb5d9daccf51dc9ac10b19be",
+  "image_labels": {
+    "org.opencontainers.image.version": "1.9.2",
+    "org.opencontainers.image.revision": "d8a749fa47463ed00f11ea6a9e828f07351bc6c4"
+  },
+  "container": "school_test-app-1",
+  "container_health": "healthy",
+  "api_version": "1.9.2",
+  "backup": "/home/yrsadmin/school_test/backups/2026-12-13_16-52-13-9Fa3rG",
+  "rollback_image_tag": "schooltest-rollback:2026-12-13_16-52-13-9Fa3rG",
+  "database": "PostgreSQL 16 (school_test-postgres-1)",
+  "production_service_check": "teacher_list_service.build_list for tests and sessions returned data for teacher 1 (37 sessions) and with a multiclass class filter",
+  "checks": {
+    "linux_container_suite": "245 tests, OK (Linux, Python 3.11 image)",
+    "postgres_runtime_and_migration": "PASS: Python 3.11 image, PostgreSQL drivers, HTTP testing flows and SQLite migration (1.9.2)",
+    "sessions_page_path_on_postgres": "PASS (runtime check opens /teacher/sessions with a teacher cookie)"
+  }
+}
