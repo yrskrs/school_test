@@ -1,0 +1,39 @@
+{
+  "server": "192.168.1.13",
+  "base_url": "http://192.168.1.13:8000",
+  "deployed_at": "2026-12-13T16:27:35+02:00",
+  "deployed_via": "scripts/update.sh (git pull, backup, docker compose build/up, readiness, retention)",
+  "git_commit": "7723fd56c16bea4ae451b37340f930aaed1e077d",
+  "image": "schooltest5-app:1.9.1",
+  "image_id": "sha256:9e01c88536d40be819fb379e5f37012ed0d7d83361ff8676f506d26401924560",
+  "image_labels": {
+    "org.opencontainers.image.version": "1.9.1",
+    "org.opencontainers.image.revision": "7723fd56c16bea4ae451b37340f930aaed1e077d"
+  },
+  "container": "school_test-app-1",
+  "container_health": "healthy",
+  "api_version": "1.9.1",
+  "backup": "/home/yrsadmin/school_test/backups/2026-12-13_16-27-01-ROIl2F",
+  "rollback_image_tag": "schooltest-rollback:2026-12-13_16-27-01-ROIl2F",
+  "images_after_retention": [
+    "schooltest5-app:1.9.1",
+    "schooltest5-app:1.9.0",
+    "schooltest5-app:1.9.0-5a8f64a",
+    "schooltest5-app:1.8.9-3e8f98a",
+    "schooltest5-app:1.7.1-rebuild20261025"
+  ],
+  "database": {
+    "engine": "PostgreSQL 16 (school_test-postgres-1)",
+    "shared_code_index": "ix_test_sessions_shared_code",
+    "tests_class_names_column": true,
+    "test_sessions_scheduled_start_at_column": true,
+    "shared_code_rows": 0,
+    "note": "No production session has used the shared-link mode yet, so no live student shared-link flow was generated on the production database."
+  },
+  "checks": {
+    "linux_container_suite": "244 tests, OK (Linux, Python 3.11 image)",
+    "postgres_runtime_and_migration": "PASS: Python 3.11 image, PostgreSQL drivers, HTTP testing flows and SQLite migration (1.9.1)",
+    "static_assets_match_repository": true,
+    "http_endpoints": "healthz, /api/version, /student/login, /teacher/login -> 200 with X-App-Version: 1.9.1"
+  }
+}
