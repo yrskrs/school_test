@@ -13,6 +13,7 @@
 
 ## Аудити, перевірки й історичні встановлення
 
+- [Мультикласові тести, запуск із таймером і QR-коди (2026-12-13)](audits/MULTICLASS_LAUNCH_QR_2026-12-13.md)
 - [Очищення образів і структура проєкту](audits/RETENTION_AND_ORGANIZATION_2026-11-07.md)
 - [API_REBUILD_CHECKS_2026-10-25](audits/API_REBUILD_CHECKS_2026-10-25.md)
 - [ATTEMPT_GROUPING_CHECKS_2026-10-21](audits/ATTEMPT_GROUPING_CHECKS_2026-10-21.md)
