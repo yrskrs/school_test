@@ -46,7 +46,7 @@ class SiteAudit(unittest.IsolatedAsyncioTestCase):
         }, self.teacher_cookie, form=True)
         self.assertEqual(saved[0], 200)
         page = await fixtures.http('GET', '/teacher/tests/create', cookie=self.teacher_cookie)
-        self.assertIn('<option value="10-В">', page[1])
+        self.assertIn('name="class_names" value="10-В"', page[1])
         self.test.class_name = '10-В'
         self.db.commit()
         data = json.loads((await fixtures.http('GET', '/api/session-roster?code=CHECK1'))[1])

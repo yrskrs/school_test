@@ -6,10 +6,14 @@ def ensure_legacy_columns(engine):
     upgrades = {
         "teachers": {"subject": "VARCHAR(100)", "classes": "VARCHAR(255)", "auth_nonce": "VARCHAR(64)"},
         "tests": {"use_fuzzy_matching": "BOOLEAN DEFAULT FALSE",
-            "max_attempts": "INTEGER", "allow_outside_class": "BOOLEAN NOT NULL DEFAULT FALSE"},
+            "max_attempts": "INTEGER", "allow_outside_class": "BOOLEAN NOT NULL DEFAULT FALSE",
+            "class_names": "JSON"},
         "test_sessions": {"roster_class_id": "INTEGER REFERENCES roster_classes(id)",
             "roster_subject_id": "INTEGER REFERENCES roster_subjects(id)",
-            "lesson_date": "VARCHAR(10)", "lesson_number": "INTEGER"},
+            "class_name": "VARCHAR(50)",
+            "lesson_date": "VARCHAR(10)", "lesson_number": "INTEGER",
+            "shared_code": "VARCHAR(20)",
+            "scheduled_start_at": "TIMESTAMP"},
         "student_attempts": {"outside_student_id": "VARCHAR(36)", "roster_student_id": "INTEGER REFERENCES roster_students(id)", "auth_nonce": "VARCHAR(64)", "progress_state": "JSON", "updated_at": "TIMESTAMP WITH TIME ZONE" if engine.dialect.name == "postgresql" else "TIMESTAMP"},
     }
     for table, definitions in upgrades.items():

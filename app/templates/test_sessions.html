@@ -38,15 +38,12 @@
   <tbody>
   {% if is_tests %}{% for item in tests_with_count %}
   <tr>
-    <td class="list-title-cell"><a class="list-item-title" href="/teacher/tests/{{ item.test.id }}/edit">{{ item.test.title }}</a><div class="list-item-meta"><span class="badge">{{ item.test.class_name or 'Клас не вказано' }}</span><span>{{ item.test.subject or 'Без предмета' }}</span></div>{% if item.active_session_count %}<a class="list-active-note" href="/teacher/sessions?q={{ item.test.title | urlencode }}&state=running">Активних сесій: {{ item.active_session_count }}</a>{% endif %}</td>
+    <td class="list-title-cell"><a class="list-item-title" href="/teacher/tests/{{ item.test.id }}/edit">{{ item.test.title }}</a><div class="list-item-meta">{% if item.test.target_classes %}{% for cls in item.test.target_classes %}<span class="badge">{{ cls }}</span>{% endfor %}{% else %}<span class="badge">Клас не вказано</span>{% endif %}<span>{{ item.test.subject or 'Без предмета' }}</span></div>{% if item.active_session_count %}<a class="list-active-note" href="/teacher/sessions?q={{ item.test.title | urlencode }}&state=running">Активних сесій: {{ item.active_session_count }}</a>{% endif %}</td>
     <td data-label="Питання / час"><strong>{{ item.question_count }} питань</strong><span class="list-secondary-line">{% if item.test.time_limit_minutes %}{{ item.test.time_limit_minutes }} хв{% else %}Без ліміту часу{% endif %}</span></td>
     <td data-label="Створено">{{ item.test.created_at|kyiv_datetime('%d.%m.%Y') }}</td>
     <td class="list-actions-cell"><div class="list-row-actions">
       {% if tab != 'archive' %}
-      <form method="post" action="/teacher/tests/{{ item.test.id }}/start-session" {% if item.active_session_count %}data-confirm="Цей тест уже має активну сесію. Створити ще одну?"{% endif %} style="display:inline-flex;align-items:center;gap:0.35rem;margin:0;">
-        <input type="date" name="lesson_date" value="{{ today_iso }}" title="Дата уроку для оцінок у журналі (за замовчуванням сьогодні)" style="padding:0.25rem 0.4rem;font-size:0.82rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);color:var(--text);width:125px;">
-        <button class="btn btn-sm btn-success" type="submit">{{ 'Ще одна сесія' if item.active_session_count else 'Запустити' }}</button>
-      </form>
+      <button class="btn btn-sm btn-success" type="button" data-open-launch="{{ item.test.id }}">{{ 'Ще одна сесія' if item.active_session_count else 'Запустити' }}</button>
       {% else %}
       <form method="post" action="/teacher/tests/{{ item.test.id }}/unarchive" data-preserve-list><button class="btn btn-sm btn-primary" type="submit">Відновити</button></form>
       {% endif %}
@@ -60,9 +57,9 @@
   </tr>
   {% endfor %}{% else %}{% for item in sessions_data %}{% set s = item.session %}
   <tr class="{{ 'list-running-row' if s.is_active }}">
-    <td class="list-title-cell"><a class="list-item-title" href="/teacher/sessions/{{ s.id }}/monitor">{{ s.test.title }}</a><div class="list-item-meta"><span class="badge">{{ s.display_class_name or 'Клас не вказано' }}</span><span>{{ s.started_at|kyiv_datetime('%d.%m.%Y · %H:%M') }}</span></div>{% if s.is_pinned %}<span class="list-active-note">Закріплена на сторінці входу учнів</span>{% endif %}</td>
-    <td data-label="Код доступу"><div class="session-code-row"><span class="badge badge-code">{{ s.access_code }}</span>{% if s.is_active %}<button class="btn btn-sm btn-secondary" type="button" data-copy-code="{{ s.access_code }}" title="Скопіювати посилання для учнів">Копіювати</button>{% endif %}</div></td>
-    <td data-label="Статус"><span class="badge badge-status badge-status--{{ 'in_progress' if s.is_active else 'finished' }}">{{ 'Активна' if s.is_active else 'Завершена' }}</span></td>
+    <td class="list-title-cell"><a class="list-item-title" href="/teacher/sessions/{{ s.id }}/monitor">{{ s.test.title }}</a><div class="list-item-meta"><span class="badge">{{ s.display_class_name or 'Клас не вказано' }}</span><span>{{ s.started_at|kyiv_datetime('%d.%m.%Y · %H:%M') }}</span>{% if s.shared_code %}<span class="badge badge-shared" title="Спільний код доступу для кількох класів">Спільний: {{ s.shared_code }}</span>{% endif %}</div>{% if s.is_pinned %}<span class="list-active-note">Закріплена на сторінці входу учнів</span>{% endif %}</td>
+    <td data-label="Код доступу"><div class="session-code-row"><span class="badge badge-code">{{ s.access_code }}</span>{% if s.is_active %}<button class="btn btn-sm btn-secondary" type="button" data-copy-code="{{ s.access_code }}" title="Скопіювати посилання для учнів">Копіювати</button><button class="btn btn-sm btn-secondary" type="button" data-qr-code="{{ s.access_code }}" data-qr-title="{{ s.test.title }}" data-qr-subtitle="{{ s.display_class_name or 'Клас не вказано' }}" title="Показати QR-код для телефону">QR</button>{% if s.shared_code %}<button class="btn btn-sm btn-secondary" type="button" data-qr-code="{{ s.shared_code }}" data-qr-title="{{ s.test.title }}" data-qr-subtitle="Спільне посилання ({{ s.shared_code }})" title="QR-код спільного посилання">Спільний QR</button>{% endif %}{% endif %}</div></td>
+    <td data-label="Статус"><span class="badge badge-status badge-status--{{ 'in_progress' if s.is_active else 'finished' }}">{{ 'Активна' if s.is_active else 'Завершена' }}</span>{% if s.is_active and s.is_scheduled_locked %}<span class="badge badge-status badge-status--timeout" style="margin-top:0.25rem;display:inline-block;">⏳ До {{ s.scheduled_start_at|kyiv_datetime('%d.%m %H:%M') }}</span>{% endif %}</td>
     <td data-label="Учні / прогрес"><strong>{{ item.attempt_count }} спроб</strong><span class="list-secondary-line">Завершено {{ item.finished_count }} з {{ item.attempt_count }}</span><progress class="session-completion" max="{{ item.attempt_count or 1 }}" value="{{ item.finished_count }}" aria-label="Завершили тест"></progress></td>
     <td class="list-actions-cell"><div class="list-row-actions"><a href="/teacher/sessions/{{ s.id }}/monitor" class="btn btn-sm {{ 'btn-primary' if s.is_active else 'btn-secondary' }}">{{ 'Моніторинг' if s.is_active else 'Переглянути' }}</a>
       <details class="list-menu"><summary class="btn btn-sm btn-secondary" aria-label="Керування сесією {{ s.access_code }}">Керування ▾</summary><div class="list-menu-panel">
@@ -84,5 +81,122 @@
 {% if is_tests and tab != 'archive' %}
 <details class="card list-bulk-archive"><summary>Архівування тестів за періодом</summary><p class="form-hint">Для прибирання старих тестів зі списку. Результати залишаться в системі.</p><form method="post" action="/teacher/tests/archive-bulk" class="list-bulk-form" data-confirm="Перемістити всі тести за вибраний період до архіву?" data-preserve-list><div class="form-group"><label for="tests-start">Від</label><input type="date" id="tests-start" name="start_date" required></div><div class="form-group"><label for="tests-end">До</label><input type="date" id="tests-end" name="end_date" required></div><button class="btn btn-secondary" type="submit">Архівувати період</button></form></details>
 {% endif %}
+
+{% if is_tests %}
+<script id="launch-tests-data" type="application/json">
+{
+  "todayIso": {{ today_iso | tojson }},
+  "nowKyivLocal": {{ now_kyiv_local | tojson }},
+  "tests": {
+    {% for item in tests_with_count %}
+    "{{ item.test.id }}": {
+      "id": {{ item.test.id }},
+      "title": {{ item.test.title | tojson }},
+      "subject": {{ (item.test.subject or '') | tojson }},
+      "targetClasses": {{ item.test.target_classes | tojson }},
+      "activeSessionCount": {{ item.active_session_count }}
+    }{% if not loop.last %},{% endif %}
+    {% endfor %}
+  }
+}
+</script>
+
+<!-- Модальне вікно налаштування запуску тесту -->
+<div class="modal-overlay launch-modal-overlay" id="launch-config-modal" hidden role="dialog" aria-modal="true" aria-labelledby="launch-modal-title">
+  <div class="modal-box launch-modal-box">
+    <div class="launch-modal-header">
+      <div>
+        <h2 id="launch-modal-title">Налаштування запуску тесту</h2>
+        <p id="launch-modal-subtitle" class="launch-modal-subtitle"></p>
+      </div>
+      <button type="button" class="problems-modal-close" id="launch-modal-close" aria-label="Закрити вікно">&times;</button>
+    </div>
+
+    <div id="launch-active-warning" class="alert alert-warning" hidden style="margin-bottom:1rem;"></div>
+    <div id="launch-error-banner" class="alert alert-error" hidden style="margin-bottom:1rem;"></div>
+
+    <div id="launch-link-mode-section" class="launch-section" hidden>
+      <h3 class="launch-section-title">Формат посилання для учнів</h3>
+      <div class="launch-link-mode-grid">
+        <label class="launch-mode-card">
+          <input type="radio" name="launch_link_mode" value="separate" checked>
+          <div>
+            <strong>Окреме посилання для кожного класу</strong>
+            <span>Кожен клас отримає свій код доступу, окреме посилання та окремий QR-код.</span>
+          </div>
+        </label>
+        <label class="launch-mode-card">
+          <input type="radio" name="launch_link_mode" value="single">
+          <div>
+            <strong>Одне спільне посилання для всіх класів</strong>
+            <span>Учні перейдуть за одним посиланням, оберуть свій клас зі списку, і підвантажаться учні саме цього класу.</span>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <div id="launch-bulk-toolbar" class="launch-bulk-toolbar" hidden>
+      <div class="launch-bulk-buttons">
+        <button type="button" class="btn btn-sm btn-secondary" id="launch-select-all">Обрати всі класи</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="launch-clear-all">Зняти вибір</button>
+      </div>
+      <div class="launch-bulk-time">
+        <span class="form-hint" style="margin:0;">Спільний час старту:</span>
+        <input type="datetime-local" id="launch-apply-all-dt">
+        <button type="button" class="btn btn-sm btn-secondary" id="launch-apply-all-time">Застосувати до обраних</button>
+      </div>
+    </div>
+
+    <div id="launch-classes-container" class="launch-classes-container"></div>
+
+    <div class="modal-actions launch-modal-actions">
+      <button type="button" class="btn btn-secondary" id="launch-modal-cancel">Скасувати</button>
+      <button type="button" class="btn btn-success" id="launch-submit-btn">Запустити сесію</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модальне вікно посилань та QR-кодів після запуску -->
+<div class="modal-overlay launch-modal-overlay" id="launch-links-modal" hidden role="dialog" aria-modal="true" aria-labelledby="links-modal-title">
+  <div class="modal-box launch-modal-box launch-links-box">
+    <div class="launch-modal-header">
+      <div>
+        <h2 id="links-modal-title">Сесію запущено</h2>
+        <p id="links-modal-subtitle" class="launch-modal-subtitle"></p>
+      </div>
+      <button type="button" class="problems-modal-close" id="links-modal-close" aria-label="Закрити вікно">&times;</button>
+    </div>
+
+    <div id="links-modal-body" class="links-modal-body"></div>
+
+    <div class="modal-actions launch-modal-actions">
+      <button type="button" class="btn btn-secondary" id="links-copy-all-btn" hidden>Скопіювати всі посилання</button>
+      <a href="/teacher/sessions" class="btn btn-secondary">До списку сесій</a>
+      <button type="button" class="btn btn-primary" id="links-modal-done">Готово</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Модальне вікно збільшеного QR-коду -->
+<div class="modal-overlay launch-modal-overlay" id="qr-zoom-modal" hidden role="dialog" aria-modal="true" aria-labelledby="qr-zoom-title">
+  <div class="modal-box qr-zoom-box">
+    <div class="launch-modal-header">
+      <div>
+        <h2 id="qr-zoom-title">QR-код для входу учнів</h2>
+        <p id="qr-zoom-subtitle" class="launch-modal-subtitle"></p>
+      </div>
+      <button type="button" class="problems-modal-close" id="qr-zoom-close" aria-label="Закрити вікно">&times;</button>
+    </div>
+    <div class="qr-zoom-body">
+      <div id="qr-zoom-svg-wrap" class="qr-svg-frame qr-svg-frame--large"></div>
+      <div class="qr-zoom-code">Код доступу: <strong id="qr-zoom-code-text"></strong></div>
+      <div class="qr-zoom-url-row">
+        <input type="text" readonly id="qr-zoom-url-input" aria-label="Посилання для учнів">
+        <button type="button" class="btn btn-secondary" id="qr-zoom-copy-btn">Копіювати</button>
+      </div>
+    </div>
+  </div>
+</div>
 {% endblock %}
-{% block scripts %}<script src="/static/js/test-import.js?v={{ app_version }}"></script><script src="/static/js/teacher-lists.js?v={{ app_version }}"></script>{% endblock %}
+{% block scripts %}<script src="/static/js/qr.js?v={{ app_version }}"></script><script src="/static/js/test-import.js?v={{ app_version }}"></script><script src="/static/js/teacher-lists.js?v={{ app_version }}"></script>{% endblock %}

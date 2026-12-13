@@ -1,9 +1,10 @@
 from starlette.concurrency import run_in_threadpool
 from anyio import from_thread
-from app.time_utils import timestamp_iso
+from app.time_utils import timestamp_iso, format_kyiv
 import json
+import math
 from datetime import datetime
-from app.time_utils import stored_now
+from app.time_utils import stored_now, aware
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
@@ -29,6 +30,27 @@ def _has_roster(roster_data):
     return bool(roster_data and (roster_data.get('available') or roster_data.get('required') or roster_data.get('students')))
 
 
+def _schedule_info(session: Optional[models.TestSession]) -> dict:
+    if not session or not session.scheduled_start_at:
+        return {
+            'locked': False,
+            'scheduled_start_iso': None,
+            'server_now_iso': None,
+            'scheduled_start_display': None,
+            'starts_in_seconds': 0,
+        }
+    now = stored_now()
+    locked = now < session.scheduled_start_at
+    remaining = max(0, math.ceil((aware(session.scheduled_start_at) - aware(now)).total_seconds())) if locked else 0
+    return {
+        'locked': locked,
+        'scheduled_start_iso': timestamp_iso(session.scheduled_start_at),
+        'server_now_iso': timestamp_iso(now),
+        'scheduled_start_display': format_kyiv(session.scheduled_start_at, '%d.%m.%Y о %H:%M'),
+        'starts_in_seconds': remaining,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Root — redirect to student login
 # ---------------------------------------------------------------------------
@@ -45,13 +67,24 @@ async def root(request: Request, db: Session = Depends(get_db)):
 # ---------------------------------------------------------------------------
 
 @router.get("/student/login", response_class=HTMLResponse)
-async def student_login_page(request: Request, code: Optional[str] = None, manual: bool = False, db: Session = Depends(get_db)):
+async def student_login_page(
+    request: Request,
+    code: Optional[str] = None,
+    manual: bool = False,
+    db: Session = Depends(get_db),
+):
     if crud.count_teachers(db) == 0:
         return RedirectResponse(url="/setup", status_code=303)
     target_session = None
+    group_sessions = []
+    shared_code = ""
     if code:
         code = code.strip().upper()
         target_session = session_service.find_active_session(db, code)
+        if not target_session:
+            group_sessions = session_service.find_active_sessions_by_shared_code(db, code)
+            if group_sessions:
+                shared_code = code
     if not code and not manual:
         # Шукаємо закріплену сесію (головну)
         target_session = db.query(models.TestSession).filter(
@@ -64,28 +97,46 @@ async def student_login_page(request: Request, code: Optional[str] = None, manua
     roster_data = None
     if target_session:
         from app.routes.integrations import get_session_roster_data
-        roster_data = get_session_roster_data(db, target_session)
+        roster_data = get_session_roster_data(db, target_session, enforce_schedule=True)
+    elif group_sessions:
+        from app.services.test_service import question_counts
+        first = group_sessions[0]
+        roster_data = {
+            'title': first.test.title if first.test else '',
+            'subject': first.display_subject_name or '',
+            'class_name': '',
+            'time_limit': first.test.time_limit_minutes if first.test else None,
+            **question_counts(db, first.test),
+            'students': [],
+        }
 
-    has_roster = _has_roster(roster_data)
-    error = (roster_data or {}).get('error') or ('Невірний код доступу або сесія завершена' if code and not target_session else '')
+    schedule_info = _schedule_info(target_session)
+    has_roster = _has_roster(roster_data) and not schedule_info['locked']
+    invalid_code = bool(code and not target_session and not group_sessions)
+    error = (roster_data or {}).get('error') or ('Невірний код доступу або сесія завершена' if invalid_code else '')
 
     previous_id = get_student_attempt_id(request)
     previous = crud.get_attempt_by_id(db, previous_id) if previous_id else None
     return templates.TemplateResponse(
         request,
         "student_login.html", {
-            "prefilled_code": code if target_session else "",
+            "prefilled_code": code if (target_session or group_sessions) else "",
+            "shared_code": shared_code,
+            "group_sessions": group_sessions,
+            "selected_class_code": "",
             "error": error,
             "roster_error": (roster_data or {}).get('error', ''),
             "session": target_session,
+            "group_meta": group_sessions[0] if group_sessions else None,
             "auto_session": target_session,
             "question_counts": roster_data or {},
             "student_name": previous.student_name if previous else "",
             "roster_available": has_roster,
-            "roster_students": roster_data['students'] if roster_data else [],
-            "roster_required": bool(roster_data and roster_data.get('required')),
+            "roster_students": roster_data['students'] if (roster_data and not schedule_info['locked']) else [],
+            "roster_required": bool(roster_data and roster_data.get('required')) and not schedule_info['locked'],
             "allow_outside_class": bool(target_session and target_session.test.allow_outside_class),
             "other_student": False,
+            "schedule_info": schedule_info,
         }
     )
 
@@ -96,21 +147,53 @@ def student_login(
     response: Response,
     student_name: str = Form(""),
     access_code: str = Form(...),
+    selected_class_code: str = Form(""),
+    shared_code: str = Form(""),
     roster_student_id: Optional[int] = Form(None),
     other_student: str = Form(''),
     db: Session = Depends(get_db),
 ):
     student_name = student_name.strip()
     access_code = access_code.strip().upper()
+    selected_class_code = selected_class_code.strip().upper()
+    active_shared_code = shared_code.strip().upper()
 
-    session = session_service.find_active_session(db, access_code)
+    group_sessions = []
+    session = None
+    if selected_class_code:
+        session = session_service.find_active_session(db, selected_class_code)
+        if not active_shared_code and access_code:
+            active_shared_code = access_code
+        if active_shared_code:
+            group_sessions = session_service.find_active_sessions_by_shared_code(db, active_shared_code)
+            if session and group_sessions and session.shared_code != active_shared_code:
+                session = None
+    else:
+        session = session_service.find_active_session(db, access_code)
+        if not session:
+            group_sessions = session_service.find_active_sessions_by_shared_code(db, access_code)
+            if group_sessions:
+                active_shared_code = access_code
+
     roster_data = None
     if session:
         from app.routes.integrations import get_session_roster_data
-        roster_data = get_session_roster_data(db, session)
+        roster_data = get_session_roster_data(db, session, enforce_schedule=True)
+    elif group_sessions:
+        from app.services.test_service import question_counts
+        first = group_sessions[0]
+        roster_data = {
+            'title': first.test.title if first.test else '',
+            'subject': first.display_subject_name or '',
+            'class_name': '',
+            'time_limit': first.test.time_limit_minutes if first.test else None,
+            **question_counts(db, first.test),
+            'students': [],
+        }
 
     def render_login_error(error_msg: str, status_code: int = 400):
-        has_roster = _has_roster(roster_data)
+        schedule_info = _schedule_info(session)
+        has_roster = _has_roster(roster_data) and not schedule_info['locked']
         allow_outside_class = bool(session and session.test.allow_outside_class)
         return templates.TemplateResponse(
             request,
@@ -118,23 +201,37 @@ def student_login(
             {
                 "error": error_msg,
                 "student_name": student_name,
-                "prefilled_code": access_code,
+                "prefilled_code": active_shared_code or access_code,
+                "shared_code": active_shared_code,
+                "group_sessions": group_sessions,
+                "selected_class_code": selected_class_code,
                 "session": session,
+                "group_meta": group_sessions[0] if group_sessions else None,
                 "auto_session": session,
                 "question_counts": roster_data or {},
                 "roster_available": has_roster,
-                "roster_students": roster_data['students'] if roster_data else [],
-                "roster_required": bool(roster_data and roster_data.get('required')),
+                "roster_students": roster_data['students'] if (roster_data and not schedule_info['locked']) else [],
+                "roster_required": bool(roster_data and roster_data.get('required')) and not schedule_info['locked'],
                 "allow_outside_class": allow_outside_class,
                 "other_student": other_student == '1' and allow_outside_class,
                 "roster_student_id": roster_student_id,
                 "roster_error": (roster_data or {}).get('error', ''),
+                "schedule_info": schedule_info,
             },
             status_code=status_code,
         )
 
+    if group_sessions and not session:
+        return render_login_error("Оберіть ваш клас зі списку", 400)
+
     if not session:
         return render_login_error("Невірний код доступу або сесія завершена")
+
+    if session.is_scheduled_locked:
+        return render_login_error(
+            f"Тест ще не розпочався. Доступ відкриється {format_kyiv(session.scheduled_start_at, '%d.%m.%Y о %H:%M')}.",
+            403,
+        )
 
     if roster_data.get('error'):
         return render_login_error(roster_data['error'], 403)
@@ -238,6 +335,9 @@ async def student_instruction(
     attempt: models.StudentAttempt = Depends(get_owned_attempt),
 ):
 
+    if attempt.session.is_scheduled_locked:
+        return RedirectResponse(url=f"/student/login?code={attempt.session.access_code}", status_code=303)
+
     if attempt.status in (models.AttemptStatus.finished, models.AttemptStatus.timeout, models.AttemptStatus.stopped):
         return RedirectResponse(url=f"/student/test/{attempt_id}/finished")
 
@@ -271,11 +371,17 @@ async def take_test(
     attempt: models.StudentAttempt = Depends(get_owned_attempt),
 ):
 
+    if attempt.session.is_scheduled_locked:
+        return RedirectResponse(url=f"/student/login?code={attempt.session.access_code}", status_code=303)
+
     is_new_start = False
     if attempt.status == models.AttemptStatus.not_started:
         attempt = crud.start_attempt(db, attempt)
         event_log_service.log_event(db, attempt.id, models.EventType.start_test)
         is_new_start = True
+
+    if attempt.session.is_scheduled_locked:
+        return RedirectResponse(url=f"/student/login?code={attempt.session.access_code}", status_code=303)
 
     if attempt.status in (models.AttemptStatus.finished, models.AttemptStatus.timeout, models.AttemptStatus.stopped):
         return RedirectResponse(url=f"/student/test/{attempt_id}/finished")
@@ -645,6 +751,8 @@ def retake_test(
         from app.routes.integrations import get_session_roster_data
         outside_has_roster = _has_roster(get_session_roster_data(db, attempt.session))
     lock_session(db, attempt.session)
+    if attempt.session.is_scheduled_locked:
+        raise HTTPException(403, "Тест ще не розпочався")
     test = attempt.session.test
     attempts = student_attempts(db, attempt.session_id, attempt.student_name, attempt.roster_student_id)
     if not attempt.session.is_active or not has_attempt_capacity(test, attempts):

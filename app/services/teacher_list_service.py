@@ -15,8 +15,18 @@ def test_class_choices(db, teacher, current_class=None):
     names.extend(group.name for group in teacher_roster_classes(db, teacher.id))
     # Existing tests can predate imports or retain an old class label after a rename.
     if current_class:
-        names.append(current_class)
+        if isinstance(current_class, str):
+            names.extend(c.strip() for c in current_class.split(',') if c.strip())
+        else:
+            for item in current_class:
+                cleaned = str(item or '').strip()
+                if cleaned:
+                    names.append(cleaned)
     return list(dict.fromkeys(names))
+
+
+def _test_matches_class(test_obj, class_filter):
+    return class_filter in test_obj.target_classes or (test_obj.class_name or '').strip() == class_filter
 
 
 def build_list(db, teacher_id, kind, *, page, per_page, tab, search, class_filter, state, sort='newest'):
@@ -35,9 +45,32 @@ def build_list(db, teacher_id, kind, *, page, per_page, tab, search, class_filte
         archive_field = session.is_archived
     active_count = base.filter(archive_field.is_(False)).count()
     archive_count = base.filter(archive_field.is_(True)).count()
-    classes = [row[0] for row in db.query(test.class_name).filter(
-        test.teacher_id == teacher_id, test.class_name.is_not(None), test.class_name != ""
-    ).distinct().order_by(test.class_name).all()]
+    class_set = set()
+    def add_class_items(raw_class_name, raw_class_names):
+        if isinstance(raw_class_names, list) and raw_class_names:
+            for item in raw_class_names:
+                cleaned = str(item or '').strip()
+                if cleaned:
+                    class_set.add(cleaned)
+        elif raw_class_name:
+            for part in raw_class_name.split(','):
+                cleaned = part.strip()
+                if cleaned:
+                    class_set.add(cleaned)
+
+    if kind == "sessions":
+        for row_class_name, row_class_names, row_sess_cls in db.query(
+            test.class_name, test.class_names, session.class_name
+        ).select_from(test).outerjoin(session).filter(test.teacher_id == teacher_id).distinct().all():
+            add_class_items(row_class_name, row_class_names)
+            if row_sess_cls and row_sess_cls.strip():
+                class_set.add(row_sess_cls.strip())
+    else:
+        for row_class_name, row_class_names in db.query(test.class_name, test.class_names).filter(
+            test.teacher_id == teacher_id
+        ).all():
+            add_class_items(row_class_name, row_class_names)
+    classes = sorted(class_set)
     query = base.filter(archive_field.is_(tab == "archive"))
     if search:
         sqlite = db.bind.dialect.name == "sqlite"
@@ -48,9 +81,21 @@ def build_list(db, teacher_id, kind, *, page, per_page, tab, search, class_filte
         terms = [contains(test.title), contains(test.subject)]
         if kind == "sessions":
             terms.append(contains(session.access_code))
+            terms.append(contains(session.shared_code))
         query = query.filter(or_(*terms))
     if class_filter:
-        query = query.filter(test.class_name == class_filter)
+        if kind == "tests":
+            matching_ids = [
+                item.id for item in query.all()
+                if _test_matches_class(item, class_filter)
+            ]
+            query = query.filter(test.id.in_(matching_ids)) if matching_ids else query.filter(test.id == -1)
+        else:
+            matching_ids = [
+                item.id for item in query.options(joinedload(session.test), joinedload(session.roster_class)).all()
+                if (item.display_class_name or '').strip() == class_filter or _test_matches_class(item.test, class_filter)
+            ]
+            query = query.filter(session.id.in_(matching_ids)) if matching_ids else query.filter(session.id == -1)
     if kind == "sessions" and state != "all":
         query = query.filter(session.is_active.is_(state == "running"))
     total = query.count()
@@ -71,7 +116,7 @@ def build_list(db, teacher_id, kind, *, page, per_page, tab, search, class_filte
         title_column = func.unicode_casefold(test.title) if db.bind.dialect.name == 'sqlite' else func.lower(test.title)
         orders = {'newest': (session.started_at.desc(),), 'oldest': (session.started_at.asc(),),
                   'title': (title_column.asc(),), 'code': (session.access_code.asc(),)}
-        rows = query.options(joinedload(session.test)).order_by(
+        rows = query.options(joinedload(session.test), joinedload(session.roster_class)).order_by(
             session.is_active.desc(), *orders[sort], session.id.desc()
         ).offset((page - 1) * per_page).limit(per_page).all()
         ids = [item.id for item in rows]
@@ -84,9 +129,11 @@ def build_list(db, teacher_id, kind, *, page, per_page, tab, search, class_filte
         items = [{"session": item, "attempt_count": counts.get(item.id, (0, 0))[0],
                   "finished_count": counts.get(item.id, (0, 0))[1]} for item in rows]
     from app.time_utils import stored_now, kyiv_time
-    today_iso = kyiv_time(stored_now()).date().isoformat()
+    now_kyiv = kyiv_time(stored_now())
+    today_iso = now_kyiv.date().isoformat()
+    now_kyiv_local = now_kyiv.strftime("%Y-%m-%dT%H:%M")
     return {"tests_with_count" if kind == "tests" else "sessions_data": items,
             "page": kind, "current_page": page, "total_pages": pages, "total_items": total,
             "per_page": per_page, "tab": tab, "search": search, "class_filter": class_filter,
             "state": state, "sort": sort, "classes": classes, "active_count": active_count, "archive_count": archive_count,
-            "today_iso": today_iso}
+            "today_iso": today_iso, "now_kyiv_local": now_kyiv_local}

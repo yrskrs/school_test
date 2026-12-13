@@ -1,0 +1,28 @@
+{% set picked_classes = selected_classes if selected_classes is defined else [] %}
+<div class="form-group form-group--full class-picker-group" data-class-picker>
+  <div class="class-picker-header">
+    <label class="class-picker-title">Класи * <span class="badge badge-count" data-class-picker-count>Обрано: {{ picked_classes | length }}</span></label>
+    {% if teacher_classes %}
+    <div class="class-picker-actions">
+      <button type="button" class="btn btn-sm btn-secondary" data-class-select-all>Обрати всі</button>
+      <button type="button" class="btn btn-sm btn-secondary" data-class-clear>Очистити</button>
+    </div>
+    {% endif %}
+  </div>
+  <div class="multi-class-picker" role="group" aria-label="Вибір класів для тесту">
+    {% if teacher_classes %}
+      {% for c in teacher_classes %}
+      <label class="multi-class-chip">
+        <input type="checkbox" name="class_names" value="{{ c }}" {% if c in picked_classes %}checked{% endif %} />
+        <span>{{ c }}</span>
+      </label>
+      {% endfor %}
+    {% else %}
+      <p class="form-hint" style="color: var(--danger); margin: 0;">Додайте класи у <a href="/teacher/roster-sync">локальних списках</a>, вкажіть їх у <a href="/teacher/profile">профілі</a> або введіть нижче вручну.</p>
+    {% endif %}
+  </div>
+  <div class="class-picker-custom">
+    <input type="text" id="custom_class_names" name="custom_class_names" value="" placeholder="Або додайте інші класи через кому (наприклад: 8-А, 8-Б)" />
+  </div>
+  <p class="form-hint">Оберіть один або кілька класів. Щоб учні обирали себе зі списку, вибирайте класи з локального списку або передані із журналу.</p>
+</div>

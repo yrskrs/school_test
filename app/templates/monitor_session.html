@@ -43,12 +43,19 @@
 <div class="monitor-info-grid">
   <div class="info-card">
     <span class="info-label">Код доступу</span>
-    <div style="display:flex; align-items:center; gap: 0.5rem; justify-content: center;">
+    <div style="display:flex; align-items:center; gap: 0.5rem; justify-content: center; flex-wrap: wrap;">
       <span class="info-value code-big">{{ session.access_code }}</span>
       <button class="btn btn-sm btn-secondary" onclick="copyJoinLink('{{ session.access_code }}')" title="Скопіювати посилання для учнів">
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
       </button>
+      <button class="btn btn-sm btn-secondary" type="button" onclick="openMonitorQr('{{ session.access_code }}', '{{ test.title | e }}', '{{ (session.display_class_name or 'Клас не вказано') | e }}')" title="Показати QR-код">QR</button>
     </div>
+    {% if session.shared_code %}
+    <span class="text-muted" style="margin-top:0.25rem;">Спільний код: <strong>{{ session.shared_code }}</strong> <button type="button" class="btn btn-sm btn-secondary" style="padding:0.1rem 0.4rem;font-size:0.75rem;" onclick="openMonitorQr('{{ session.shared_code }}', '{{ test.title | e }}', 'Спільне посилання')">QR</button></span>
+    {% endif %}
+    {% if session.scheduled_start_at %}
+    <span class="text-muted" style="margin-top:0.25rem;">{{ 'Відкриється' if session.is_scheduled_locked else 'Відкрито з' }}: <strong>{{ session.scheduled_start_at|kyiv_datetime('%d.%m.%Y %H:%M') }}</strong></span>
+    {% endif %}
   </div>
   <div class="info-card">
     <span class="info-label">Учнів у сесії</span>
@@ -296,6 +303,33 @@
     if (action === 'allow-transfer') allowTransferAttempt(id);
     if (action === 'delete-attempt') deleteAttempt(id);
   });
+</script>
+<div class="modal-overlay launch-modal-overlay" id="qr-zoom-modal" hidden role="dialog" aria-modal="true" aria-labelledby="qr-zoom-title">
+  <div class="modal-box qr-zoom-box">
+    <div class="launch-modal-header">
+      <div>
+        <h2 id="qr-zoom-title">QR-код для входу учнів</h2>
+        <p id="qr-zoom-subtitle" class="launch-modal-subtitle"></p>
+      </div>
+      <button type="button" class="problems-modal-close" id="qr-zoom-close" aria-label="Закрити вікно">&times;</button>
+    </div>
+    <div class="qr-zoom-body">
+      <div id="qr-zoom-svg-wrap" class="qr-svg-frame qr-svg-frame--large"></div>
+      <div class="qr-zoom-code">Код доступу: <strong id="qr-zoom-code-text"></strong></div>
+      <div class="qr-zoom-url-row">
+        <input type="text" readonly id="qr-zoom-url-input" aria-label="Посилання для учнів">
+        <button type="button" class="btn btn-secondary" id="qr-zoom-copy-btn">Копіювати</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/static/js/qr.js?v={{ app_version }}"></script>
+<script>
+  function openMonitorQr(code, title, subtitle) {
+    if (!window.SchoolTestQR) return;
+    const url = `${window.location.origin}/student/login?code=${encodeURIComponent(code)}`;
+    window.SchoolTestQR.openZoomModal({ code, url, title, subtitle });
+  }
 </script>
 <script src="/static/js/monitor.js?v={{ app_version }}-focus-20261107"></script>
 {% endblock %}

@@ -78,19 +78,7 @@
         <label for="subject">Предмет</label>
         <input type="text" id="subject" name="subject" value="{{ teacher.subject or '' }}" placeholder="Математика" />
       </div>
-      <div class="form-group">
-        <label for="class_name">Клас *</label>
-        <select id="class_name" name="class_name" required>
-          <option value="">Оберіть клас</option>
-          {% for c in teacher_classes %}
-            <option value="{{ c }}">{{ c }}</option>
-          {% endfor %}
-        </select>
-        {% if not teacher_classes %}
-          <p class="form-hint" style="color: var(--danger); margin-top: 4px;">Додайте клас у <a href="/teacher/roster-sync">локальних списках</a>, вкажіть його в <a href="/teacher/profile">профілі</a> або передайте учнів із журналу.</p>
-        {% endif %}
-        <p class="form-hint">Щоб учні обирали себе зі списку, виберіть клас із локального списку або переданий із журналу.</p>
-      </div>
+      {% include "_class_picker.html" %}
       <div class="form-group">
         <label for="time_limit_minutes">Ліміт часу (хвилини)</label>
         <input type="number" id="time_limit_minutes" name="time_limit_minutes" min="1" max="300" placeholder="45" />

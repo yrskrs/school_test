@@ -24,13 +24,18 @@ def teacher_roster_classes(db, teacher_id, *, active_only=True):
             if not (group.letter == 'ПК' and group.name.endswith(' (Позакласні)'))]
 
 
-def resolve_roster_class(db, test, explicit_class_id=None):
+def resolve_roster_class(db, test, explicit_class_id=None, explicit_class_name=None):
     if explicit_class_id:
         group = db.get(models.RosterClass, explicit_class_id)
         if group is None:
             return None, 'Список класу цієї сесії недоступний. Зверніться до вчителя.'
     else:
-        name = (test.class_name or '').strip()
+        if explicit_class_name is not None:
+            name = explicit_class_name.strip()
+        elif len(test.target_classes) == 1:
+            name = test.target_classes[0].strip()
+        else:
+            name = (test.class_name or '').strip()
         if not name:
             return None, ''
         store = roster_metadata(db)

@@ -222,7 +222,18 @@ def delete_test(db: Session, test: models.Test) -> None:
 # TestSession CRUD
 # ---------------------------------------------------------------------------
 
-def create_session(db: Session, test_id: int, access_code: str, roster_class_id=None, lesson_date=None, lesson_number=None, roster_subject_id=None) -> models.TestSession:
+def create_session(
+    db: Session,
+    test_id: int,
+    access_code: str,
+    roster_class_id=None,
+    lesson_date=None,
+    lesson_number=None,
+    roster_subject_id=None,
+    class_name=None,
+    scheduled_start_at=None,
+    shared_code=None,
+) -> models.TestSession:
     session = models.TestSession(
         test_id=test_id,
         access_code=access_code,
@@ -230,6 +241,9 @@ def create_session(db: Session, test_id: int, access_code: str, roster_class_id=
         lesson_date=lesson_date,
         lesson_number=lesson_number,
         roster_subject_id=roster_subject_id,
+        class_name=class_name,
+        scheduled_start_at=scheduled_start_at,
+        shared_code=shared_code,
     )
     db.add(session)
     db.commit()
@@ -246,6 +260,15 @@ def get_session_by_code(db: Session, access_code: str) -> Optional[models.TestSe
         db.query(models.TestSession)
         .filter(models.TestSession.access_code == access_code, models.TestSession.is_active == True)
         .first()
+    )
+
+
+def get_sessions_by_shared_code(db: Session, shared_code: str) -> List[models.TestSession]:
+    return (
+        db.query(models.TestSession)
+        .filter(models.TestSession.shared_code == shared_code, models.TestSession.is_active == True)
+        .order_by(models.TestSession.id.asc())
+        .all()
     )
 
 

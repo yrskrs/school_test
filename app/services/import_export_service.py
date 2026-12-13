@@ -36,6 +36,7 @@ class ImportedTestSettings(TestBase):
     title: str = Field(min_length=1, max_length=255)
     subject: str | None = Field(default=None, max_length=100)
     class_name: str | None = Field(default=None, max_length=50)
+    class_names: list[str] | None = None
     time_limit_minutes: int | None = Field(default=None, ge=1, le=300)
     time_limit_per_question: int | None = Field(default=None, ge=1, le=3600)
     max_grade: int = Field(default=12, ge=1, le=1000)
@@ -67,7 +68,7 @@ def import_test_from_json(db: Session, teacher_id: int, json_data: str) -> model
         raise ValueError('JSON тесту має бути об’єктом із назвою та списком питань.')
 
     allowed_test_fields = {
-        "title", "subject", "class_name", "description",
+        "title", "subject", "class_name", "class_names", "description",
         "time_limit_minutes", "shuffle_questions", "shuffle_options",
         "show_result_after_finish", "show_correct_answers", "is_formative",
         "time_limit_per_question", "allow_partial_grading", "use_fuzzy_matching",
@@ -106,13 +107,22 @@ def import_test_from_json(db: Session, teacher_id: int, json_data: str) -> model
         raise ValueError(error.detail) from None
 
     teacher = db.query(models.Teacher).filter(models.Teacher.id == teacher_id).first()
+    from app.services.class_labels import parse_class_selection
+    selected_classes, summary_class = parse_class_selection(
+        class_names=test_data.get("class_names"),
+        class_name=test_data.get("class_name"),
+    )
+    if selected_classes:
+        test_data["class_names"] = selected_classes
+        test_data["class_name"] = summary_class
     if teacher:
         if teacher.subject:
             test_data["subject"] = teacher.subject
-        if teacher.classes and not test_data.get("class_name"):
+        if teacher.classes and not selected_classes:
             classes_list = [c.strip() for c in teacher.classes.split(",") if c.strip()]
             if classes_list:
                 test_data["class_name"] = classes_list[0]
+                test_data["class_names"] = [classes_list[0]]
 
     test = crud.create_test(db, teacher_id=teacher_id, data=test_data)
     test.folder_name = generate_new_folder_name(test)

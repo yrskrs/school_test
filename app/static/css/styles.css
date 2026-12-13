@@ -3819,3 +3819,38 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--primary); outli
   .instruction-page .instruction-rules ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.5rem; gap: .25rem 1.5rem; }
 }
 
+/* Scheduled test countdown lock & shared class selector */
+.scheduled-lock-card[hidden] { display: none !important; }
+.scheduled-lock-card {
+  padding: 1.25rem 1rem;
+  margin-bottom: 1.25rem;
+  border-radius: var(--radius);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning);
+  text-align: center;
+}
+.scheduled-lock-icon { font-size: 2rem; line-height: 1; margin-bottom: .45rem; }
+.scheduled-lock-title { margin: 0 0 .35rem; font-size: 1.1rem; color: var(--text); }
+.scheduled-lock-desc { margin: 0 0 .85rem; font-size: .92rem; color: var(--text-muted); }
+.scheduled-countdown-box {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .25rem;
+  padding: .75rem 1.25rem;
+  margin-bottom: .65rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+.scheduled-countdown-label { font-size: .78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.scheduled-countdown-timer {
+  font-size: 1.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .05em;
+  color: var(--primary);
+}
+.shared-class-group select { width: 100%; }
+
+

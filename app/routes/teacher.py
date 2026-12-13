@@ -1,10 +1,11 @@
 from starlette.concurrency import run_in_threadpool
-from app.time_utils import timestamp_iso
+from app.time_utils import timestamp_iso, format_kyiv
 from app.time_utils import stored_now, kyiv_time, stored_from_kyiv, format_epoch_kyiv
+import datetime as dt
 import json
 import re
 from urllib.parse import urlencode
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import (
     APIRouter, Depends, Form, HTTPException, Request, Response, UploadFile, File
@@ -44,6 +45,7 @@ from app.services.test_file_service import (
 
 from app.services.logger_service import log_teacher_action, check_and_create_archive
 from app.services.teacher_list_service import test_class_choices
+from app.services.class_labels import parse_class_selection
 from app.services.test_edit_service import validate_editor_questions
 from app.services.attempt_progress import set_paused
 from app.services import attempt_progress
@@ -185,7 +187,7 @@ async def teacher_dashboard(
     # 3. Students by class statistics
     class_data = {}
     for a in finished_attempts:
-        c_name = a.session.test.class_name or "Без класу"
+        c_name = a.session.display_class_name or "Без класу"
         s_name = a.student_name
         if c_name not in class_data:
             class_data[c_name] = {"students": set(), "scores": [], "attempts": 0}
@@ -394,7 +396,9 @@ async def create_test(
     db: Session = Depends(get_db),
     title: str = Form(..., min_length=1, max_length=255),
     subject: str = Form("", max_length=100),
-    class_name: str = Form("", max_length=50),
+    class_name: str = Form("", max_length=255),
+    class_names: List[str] = Form(default=[]),
+    custom_class_names: str = Form("", max_length=255),
     description: str = Form(""),
     time_limit_minutes: Optional[int] = Form(None, ge=1, le=300),
     time_limit_per_question: Optional[int] = Form(None, ge=1, le=3600),
@@ -430,11 +434,17 @@ async def create_test(
     time_limit = time_limit_minutes
     time_limit_q = time_limit_per_question
     attempt_limit = _parse_attempt_limit(attempt_limit_mode, max_attempts, allow_retake)
+    selected_classes, summary_class_name = parse_class_selection(
+        class_names=class_names,
+        class_name=class_name,
+        custom_class_names=custom_class_names,
+    )
 
     test_data = {
         "title": title,
         "subject": (subject.strip() if subject else None) or teacher.subject or None,
-        "class_name": class_name or None,
+        "class_name": summary_class_name,
+        "class_names": selected_classes or None,
         "description": description or None,
         "time_limit_minutes": time_limit,
         "time_limit_per_question": time_limit_q,
@@ -483,7 +493,8 @@ async def edit_test_page(
         raise HTTPException(status_code=404, detail="Тест не знайдено")
 
     test_json = json.dumps(_test_to_dict(test), ensure_ascii=False)
-    teacher_classes = test_class_choices(db, teacher, test.class_name)
+    selected_classes = test.target_classes
+    teacher_classes = test_class_choices(db, teacher, selected_classes)
     
     success_msg = None
     if imported == "1" and folder_path:
@@ -498,6 +509,7 @@ async def edit_test_page(
         "test": test,
         "test_json": test_json,
         "teacher_classes": teacher_classes,
+        "selected_classes": selected_classes,
         "success": success_msg,
         "error": launch_error,
     })
@@ -511,7 +523,9 @@ async def edit_test(
     db: Session = Depends(get_db),
     title: str = Form(..., min_length=1, max_length=255),
     subject: str = Form("", max_length=100),
-    class_name: str = Form("", max_length=50),
+    class_name: str = Form("", max_length=255),
+    class_names: List[str] = Form(default=[]),
+    custom_class_names: str = Form("", max_length=255),
     description: str = Form(""),
     time_limit_minutes: Optional[int] = Form(None, ge=1, le=300),
     time_limit_per_question: Optional[int] = Form(None, ge=1, le=3600),
@@ -543,13 +557,15 @@ async def edit_test(
         if "application/json" in request.headers.get("accept", "") or request.headers.get("x-requested-with") == "XMLHttpRequest":
             raise HTTPException(status_code=400, detail="Невірний формат питань (JSON)")
         test_json = json.dumps(_test_to_dict(test), ensure_ascii=False)
+        selected_classes = test.target_classes
         return templates.TemplateResponse(
         request,
         "edit_test.html", {
             "teacher": teacher,
             "test": test,
             "test_json": test_json,
-            "teacher_classes": test_class_choices(db, teacher, test.class_name),
+            "teacher_classes": test_class_choices(db, teacher, selected_classes),
+            "selected_classes": selected_classes,
             "error": "Невірний формат питань (JSON)",
         })
 
@@ -557,11 +573,17 @@ async def edit_test(
     time_limit = time_limit_minutes
     time_limit_q = time_limit_per_question
     attempt_limit = _parse_attempt_limit(attempt_limit_mode, max_attempts, allow_retake)
+    selected_classes, summary_class_name = parse_class_selection(
+        class_names=class_names,
+        class_name=class_name,
+        custom_class_names=custom_class_names,
+    )
 
     update_data = {
         "title": title,
         "subject": (subject.strip() if subject else None) or teacher.subject or None,
-        "class_name": class_name or None,
+        "class_name": summary_class_name,
+        "class_names": selected_classes or None,
         "description": description or None,
         "time_limit_minutes": time_limit,
         "time_limit_per_question": time_limit_q,
@@ -798,6 +820,20 @@ async def unpin_session(
 # Start session
 # ---------------------------------------------------------------------------
 
+def _parse_scheduled_datetime(raw_value: Optional[str]):
+    text = str(raw_value or "").strip()
+    if not text:
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise HTTPException(422, "Некоректний формат дати та часу початку тесту.") from exc
+    if parsed.tzinfo is not None:
+        from app.time_utils import KYIV
+        parsed = parsed.astimezone(KYIV).replace(tzinfo=None)
+    return stored_from_kyiv(parsed)
+
+
 @router.post("/tests/{test_id}/start-session")
 async def start_session(
     request: Request,
@@ -809,8 +845,27 @@ async def start_session(
     if not test or test.teacher_id != teacher.id:
         raise HTTPException(status_code=404, detail="Тест не знайдено")
 
+    lesson_date = None
+    target_class = None
+    scheduled_start_at = None
+    try:
+        form_data = await request.form()
+        raw_date = form_data.get("lesson_date")
+        if raw_date and str(raw_date).strip():
+            lesson_date = dt.date.fromisoformat(str(raw_date).strip()).isoformat()
+        raw_class = form_data.get("class_name")
+        if raw_class is not None and str(raw_class).strip():
+            target_class = str(raw_class).strip()
+        raw_scheduled = form_data.get("scheduled_start_at")
+        if raw_scheduled and str(raw_scheduled).strip():
+            scheduled_start_at = _parse_scheduled_datetime(str(raw_scheduled))
+    except HTTPException:
+        raise
+    except Exception:
+        pass
+
     from app.services.roster_service import resolve_roster_class
-    _, roster_error = resolve_roster_class(db, test)
+    _, roster_error = resolve_roster_class(db, test, explicit_class_name=target_class)
     error = test_service.validate_test_for_launch(test) or roster_error
     if error:
         return RedirectResponse(
@@ -818,18 +873,121 @@ async def start_session(
             status_code=303,
         )
 
-    lesson_date = None
-    try:
-        form_data = await request.form()
-        raw_date = form_data.get("lesson_date")
-        if raw_date and str(raw_date).strip():
-            lesson_date = dt.date.fromisoformat(str(raw_date).strip()).isoformat()
-    except Exception:
-        pass
-
-    session = session_service.start_new_session(db, test_id=test_id, lesson_date=lesson_date)
-    log_teacher_action(db, teacher.username, teacher.full_name, "start_session", f"Запущено сесію для тесту '{test.title}' (ID: {test_id}), код доступу: {session.access_code}, дата уроку: {session.lesson_date}", teacher.id)
+    session = session_service.start_new_session(
+        db,
+        test_id=test_id,
+        lesson_date=lesson_date,
+        class_name=target_class,
+        scheduled_start_at=scheduled_start_at,
+    )
+    log_teacher_action(
+        db, teacher.username, teacher.full_name, "start_session",
+        f"Запущено сесію для тесту '{test.title}' (ID: {test_id}), клас: {session.display_class_name or '—'}, код доступу: {session.access_code}, дата уроку: {session.lesson_date}",
+        teacher.id,
+    )
     return RedirectResponse(url=f"/teacher/sessions/{session.id}/monitor", status_code=303)
+
+
+@router.post("/tests/{test_id}/start-sessions")
+async def start_sessions_batch(
+    request: Request,
+    test_id: int,
+    teacher: models.Teacher = Depends(get_current_teacher),
+    db: Session = Depends(get_db),
+):
+    test = crud.get_test_by_id(db, test_id)
+    if not test or test.teacher_id != teacher.id:
+        raise HTTPException(status_code=404, detail="Тест не знайдено")
+
+    validation_error = test_service.validate_test_for_launch(test)
+    if validation_error:
+        raise HTTPException(status_code=409, detail=validation_error)
+
+    try:
+        payload = await request.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Невірний JSON налаштувань запуску.") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="Невірний формат налаштувань запуску.")
+
+    link_mode = str(payload.get("link_mode") or "separate").strip()
+    if link_mode not in ("separate", "single"):
+        raise HTTPException(status_code=422, detail="Невірний режим посилання.")
+
+    raw_classes = payload.get("classes")
+    if not isinstance(raw_classes, list) or not raw_classes:
+        raise HTTPException(status_code=422, detail="Оберіть хоча б один клас для запуску тесту.")
+
+    allowed_classes = test.target_classes
+    entries = []
+    seen_classes = set()
+    for item in raw_classes:
+        if not isinstance(item, dict):
+            raise HTTPException(status_code=422, detail="Невірний запис налаштувань класу.")
+        cls_name = str(item.get("class_name") or "").strip()
+        if allowed_classes and cls_name not in allowed_classes:
+            raise HTTPException(status_code=422, detail=f"Клас «{cls_name}» не входить до списку класів цього тесту.")
+        if cls_name in seen_classes:
+            raise HTTPException(status_code=422, detail=f"Клас «{cls_name}» вказано двічі.")
+        seen_classes.add(cls_name)
+
+        start_mode = str(item.get("start_mode") or "now").strip()
+        if start_mode not in ("now", "scheduled"):
+            raise HTTPException(status_code=422, detail="Невірний режим початку тесту.")
+
+        scheduled_start_at = None
+        if start_mode == "scheduled":
+            scheduled_start_at = _parse_scheduled_datetime(item.get("scheduled_start_at"))
+            if scheduled_start_at is None:
+                label = cls_name or "обраного класу"
+                raise HTTPException(status_code=422, detail=f"Вкажіть дату та час початку тесту для класу «{label}».")
+
+        lesson_date = None
+        raw_date = str(item.get("lesson_date") or "").strip()
+        if raw_date:
+            try:
+                lesson_date = dt.date.fromisoformat(raw_date).isoformat()
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="Некоректна дата уроку.") from exc
+
+        entries.append({
+            "class_name": cls_name,
+            "scheduled_start_at": scheduled_start_at,
+            "lesson_date": lesson_date,
+        })
+
+    sessions, shared_code = session_service.start_launch_sessions(
+        db, test, entries, link_mode=link_mode
+    )
+
+    codes_summary = ", ".join(f"{s.display_class_name or 'Без класу'}: {s.access_code}" for s in sessions)
+    log_teacher_action(
+        db, teacher.username, teacher.full_name, "start_session",
+        f"Запущено сесій ({len(sessions)}) для тесту '{test.title}' (ID: {test_id}), коди: {codes_summary}"
+        + (f", спільний код: {shared_code}" if shared_code else ""),
+        teacher.id,
+    )
+
+    return {
+        "status": "ok",
+        "link_mode": "single" if shared_code else "separate",
+        "shared_code": shared_code,
+        "test_id": test.id,
+        "test_title": test.title,
+        "sessions": [
+            {
+                "id": s.id,
+                "class_name": s.display_class_name or "Клас не вказано",
+                "access_code": s.access_code,
+                "lesson_date": s.lesson_date,
+                "scheduled_start_iso": timestamp_iso(s.scheduled_start_at),
+                "scheduled_start_display": format_kyiv(s.scheduled_start_at, "%d.%m.%Y о %H:%M") if s.scheduled_start_at else None,
+                "is_scheduled": s.is_scheduled_locked,
+                "roster_available": bool(s.roster_class_id),
+            }
+            for s in sessions
+        ],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1840,12 +1998,13 @@ async def school_journal(
     date_to: Optional[str] = None,
 ):
     # Retrieve all unique class names for this teacher
-    filter_classes = [
-        c[0] for c in db.query(models.Test.class_name)
-        .filter(models.Test.teacher_id == teacher.id, models.Test.class_name != None)
-        .distinct()
-        .order_by(models.Test.class_name)
-    ]
+    class_set = set()
+    for t in db.query(models.Test).filter(models.Test.teacher_id == teacher.id).all():
+        class_set.update(t.target_classes)
+    for s in db.query(models.TestSession).join(models.Test).filter(models.Test.teacher_id == teacher.id).all():
+        if s.display_class_name:
+            class_set.add(s.display_class_name)
+    filter_classes = sorted(class_set)
 
     # Query finished attempts
     query = db.query(models.StudentAttempt).join(models.TestSession).join(models.Test).filter(
@@ -1857,9 +2016,6 @@ async def school_journal(
         ])
     )
 
-    if class_name:
-        query = query.filter(models.Test.class_name == class_name)
-
     from datetime import datetime
     if date_from:
         try:
@@ -1869,12 +2025,18 @@ async def school_journal(
             pass
     if date_to:
         try:
-            dt = datetime.strptime(date_to, "%Y-%m-%d")
-            query = query.filter(models.TestSession.started_at <= stored_from_kyiv(dt.replace(hour=23, minute=59, second=59, microsecond=999999)))
+            dt_end = datetime.strptime(date_to, "%Y-%m-%d")
+            query = query.filter(models.TestSession.started_at <= stored_from_kyiv(dt_end.replace(hour=23, minute=59, second=59, microsecond=999999)))
         except ValueError:
             pass
 
     attempts = query.all()
+    if class_name:
+        attempts = [
+            a for a in attempts
+            if (a.session and a.session.display_class_name == class_name)
+            or (a.session and a.session.test and class_name in a.session.test.target_classes and not a.session.class_name and not a.session.roster_class_id)
+        ]
 
     from collections import defaultdict
     sessions_map = {}
@@ -1946,9 +2108,6 @@ async def school_journal_export(
         ])
     )
 
-    if class_name:
-        query = query.filter(models.Test.class_name == class_name)
-
     from datetime import datetime
     if date_from:
         try:
@@ -1958,12 +2117,18 @@ async def school_journal_export(
             pass
     if date_to:
         try:
-            dt = datetime.strptime(date_to, "%Y-%m-%d")
-            query = query.filter(models.TestSession.started_at <= stored_from_kyiv(dt.replace(hour=23, minute=59, second=59, microsecond=999999)))
+            dt_end = datetime.strptime(date_to, "%Y-%m-%d")
+            query = query.filter(models.TestSession.started_at <= stored_from_kyiv(dt_end.replace(hour=23, minute=59, second=59, microsecond=999999)))
         except ValueError:
             pass
 
     attempts = query.all()
+    if class_name:
+        attempts = [
+            a for a in attempts
+            if (a.session and a.session.display_class_name == class_name)
+            or (a.session and a.session.test and class_name in a.session.test.target_classes and not a.session.class_name and not a.session.roster_class_id)
+        ]
 
     from collections import defaultdict
     sessions_map = {}
@@ -2107,6 +2272,7 @@ def _test_to_dict(test: models.Test) -> dict:
         "title": test.title,
         "subject": test.subject,
         "class_name": test.class_name,
+        "class_names": test.target_classes,
         "description": test.description,
         "time_limit_minutes": test.time_limit_minutes,
         "time_limit_per_question": test.time_limit_per_question,

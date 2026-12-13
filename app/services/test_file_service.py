@@ -75,6 +75,7 @@ def test_to_dict(test: models.Test) -> dict:
         "title": test.title,
         "subject": test.subject,
         "class_name": test.class_name,
+        "class_names": test.target_classes,
         "description": test.description,
         "time_limit_minutes": test.time_limit_minutes,
         "shuffle_questions": test.shuffle_questions,

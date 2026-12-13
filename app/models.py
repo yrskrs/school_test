@@ -92,6 +92,7 @@ class Test(Base):
     title = Column(String(255), nullable=False)
     subject = Column(String(100), nullable=True)
     class_name = Column(String(50), nullable=True)
+    class_names = Column(JSON, nullable=True)
     description = Column(Text, nullable=True)
     time_limit_minutes = Column(Integer, nullable=True)
     time_limit_per_question = Column(Integer, nullable=True)
@@ -120,6 +121,20 @@ class Test(Base):
     def attempt_limit(self):
         # Older tests used only allow_retake; NULL preserves unlimited retakes.
         return self.max_attempts if self.allow_retake else 1
+
+    @property
+    def target_classes(self):
+        if isinstance(self.class_names, list) and self.class_names:
+            seen = []
+            for item in self.class_names:
+                name = str(item).strip()
+                if name and name not in seen:
+                    seen.append(name)
+            if seen:
+                return seen
+        if self.class_name:
+            return [c.strip() for c in self.class_name.split(",") if c.strip()]
+        return []
 
 
 # ---------------------------------------------------------------------------
@@ -174,9 +189,12 @@ class TestSession(Base):
     test_id = Column(Integer, ForeignKey("tests.id"), nullable=False)
     roster_class_id = Column(Integer, ForeignKey('roster_classes.id'), nullable=True)
     roster_subject_id = Column(Integer, ForeignKey('roster_subjects.id'), nullable=True)
+    class_name = Column(String(50), nullable=True)
     lesson_date = Column(String(10), nullable=True)
     lesson_number = Column(Integer, nullable=True)
     access_code = Column(String(20), unique=True, nullable=False, index=True)
+    shared_code = Column(String(20), nullable=True, index=True)
+    scheduled_start_at = Column(DateTime, nullable=True)
     started_at = Column(DateTime, default=stored_now)
     ended_at = Column(DateTime, nullable=True)
     is_active = Column(Boolean, default=True)
@@ -189,7 +207,15 @@ class TestSession(Base):
 
     @property
     def display_class_name(self):
-        return self.roster_class.name if self.roster_class else self.test.class_name
+        if self.roster_class:
+            return self.roster_class.name
+        if self.class_name:
+            return self.class_name
+        return self.test.class_name if self.test else None
+
+    @property
+    def is_scheduled_locked(self):
+        return bool(self.scheduled_start_at and stored_now() < self.scheduled_start_at)
 
     @property
     def display_subject_name(self):

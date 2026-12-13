@@ -39,9 +39,12 @@ class JournalRosterAPITests(unittest.IsolatedAsyncioTestCase):
         return await fixtures.http('POST', '/api/v2/journal/roster/', data, authorization='Bearer synthetic-roster-key')
 
     def class_options(self, page):
-        select = re.search(r'<select id="class_name"[^>]*>(.*?)</select>', page, re.S)
-        self.assertIsNotNone(select)
-        return re.findall(r'<option value="([^"]*)"([^>]*)>', html.unescape(select.group(1)))
+        picker = re.search(r'<div class="multi-class-picker"[^>]*>(.*?)</div>', page, re.S)
+        self.assertIsNotNone(picker)
+        return [
+            (value, ' checked' if 'checked' in attrs else '')
+            for value, attrs in re.findall(r'<input type="checkbox" name="class_names" value="([^"]*)"([^>]*)>', html.unescape(picker.group(1)))
+        ]
 
     async def test_new_imported_class_can_be_created_launched_and_selected(self):
         self.assertIsNone(self.owner.classes)
@@ -64,7 +67,7 @@ class JournalRosterAPITests(unittest.IsolatedAsyncioTestCase):
         self.db.expire_all()
         test = self.db.query(models.Test).order_by(models.Test.id.desc()).first()
         edited = await fixtures.http('GET', f'/teacher/tests/{test.id}/edit', cookie=self.teacher_cookie)
-        self.assertIn(('10-В', ' selected'), self.class_options(edited[1]))
+        self.assertIn(('10-В', ' checked'), self.class_options(edited[1]))
         started = await fixtures.http('POST', f'/teacher/tests/{test.id}/start-session', cookie=self.teacher_cookie)
         self.assertEqual(started[0], 303, started[1])
         self.db.expire_all()
@@ -89,7 +92,7 @@ class JournalRosterAPITests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.send(self.roster_payload()))[0], 200)
         for path in ('/teacher/tests/create', f'/teacher/tests/{self.test.id}/edit'):
             page = await fixtures.http('GET', path, cookie=self.teacher_cookie)
-            self.assertEqual([value for value, _ in self.class_options(page[1])], ['', '5-А', '7-A'])
+            self.assertEqual([value for value, _ in self.class_options(page[1])], ['5-А', '7-A'])
         other = await fixtures.http('GET', '/teacher/tests/create', cookie=self.other_cookie)
         self.assertNotIn('7-A', [value for value, _ in self.class_options(other[1])])
 
@@ -123,7 +126,7 @@ class JournalRosterAPITests(unittest.IsolatedAsyncioTestCase):
 
     async def test_edit_preserves_saved_class_missing_from_profile(self):
         page = await fixtures.http('GET', f'/teacher/tests/{self.test.id}/edit', cookie=self.teacher_cookie)
-        self.assertIn(('7-A', ' selected'), self.class_options(page[1]))
+        self.assertIn(('7-A', ' checked'), self.class_options(page[1]))
 
     async def test_another_teachers_import_does_not_supply_same_named_test(self):
         self.key(self.other)
@@ -147,7 +150,7 @@ class JournalRosterAPITests(unittest.IsolatedAsyncioTestCase):
         create = await fixtures.http('GET', '/teacher/tests/create', cookie=self.teacher_cookie)
         self.assertIn('8-Б', [value for value, _ in self.class_options(create[1])])
         edit = await fixtures.http('GET', f'/teacher/tests/{self.test.id}/edit', cookie=self.teacher_cookie)
-        self.assertIn(('7-A', ' selected'), self.class_options(edit[1]))
+        self.assertIn(('7-A', ' checked'), self.class_options(edit[1]))
         self.assertIn('8-Б', [value for value, _ in self.class_options(edit[1])])
 
     async def test_copy_repeat_keeps_legacy_login_and_attempt_history(self):

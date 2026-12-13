@@ -144,7 +144,13 @@ def grade_roster(request: Request, db: Session = Depends(get_db)):
     subject_ids = {s.roster_subject_id for s in sessions if s.roster_subject_id}
     # Prepared metadata exposes names without turning legacy name login into
     # mandatory roster login. Only the teacher's explicit bind changes that.
-    class_names = {s.test.class_name.strip() for s in sessions if not s.roster_class_id and s.test.class_name}
+    class_names = set()
+    for s in sessions:
+        if not s.roster_class_id:
+            if s.class_name and s.class_name.strip():
+                class_names.add(s.class_name.strip())
+            elif s.test:
+                class_names.update(s.test.target_classes)
     subject_names = {s.test.subject.strip() for s in sessions if not s.roster_subject_id and s.test.subject}
     class_ids.update(row.id for row in db.query(models.RosterClass).filter(models.RosterClass.name.in_(class_names)))
     from school_sync.journal_roster import imported_classes
@@ -170,7 +176,12 @@ async def receive_journal_roster(request: Request, db: Session = Depends(get_db)
         payload = json.loads(body)
         def receive(engine, store):
             own = db.query(models.TestSession).join(models.Test).filter(models.Test.teacher_id == teacher.id).all()
-            names = {s.test.class_name.strip() for s in own if s.test.class_name}
+            names = set()
+            for s in own:
+                if s.class_name and s.class_name.strip():
+                    names.add(s.class_name.strip())
+                elif s.test:
+                    names.update(s.test.target_classes)
             allowed = {s.roster_class_id for s in own if s.roster_class_id}
             allowed.update(c.id for c in db.query(models.RosterClass).filter(models.RosterClass.name.in_(names)))
             allowed.update(imported_classes(store, teacher.id))
@@ -214,7 +225,8 @@ def grades(request: Request, db: Session = Depends(get_db)):
     qs = db.query(models.StudentAttempt).join(models.TestSession).join(models.Test).filter(
         models.Test.teacher_id == teacher.id,
         or_(models.TestSession.roster_class_id == class_id,
-            and_(models.TestSession.roster_class_id.is_(None), func.trim(models.Test.class_name).in_(names))),
+            and_(models.TestSession.roster_class_id.is_(None),
+                 func.trim(func.coalesce(models.TestSession.class_name, models.Test.class_name)).in_(names))),
         or_(models.TestSession.roster_subject_id == subject_id,
             and_(models.TestSession.roster_subject_id.is_(None), func.trim(models.Test.subject) == subject.name)))
     if qs.count() > 100000:
@@ -278,12 +290,53 @@ def grades(request: Request, db: Session = Depends(get_db)):
         'next_cursor': records[499][0] if len(records) > 500 else None}
 
 
-def get_session_roster_data(db: Session, session: models.TestSession):
+def _schedule_payload(session: models.TestSession) -> dict:
+    from app.time_utils import aware, format_kyiv, stored_now, timestamp_iso
+    if not session or not session.scheduled_start_at:
+        return {
+            'locked': False,
+            'scheduled_start_iso': None,
+            'server_now_iso': None,
+            'scheduled_start_display': None,
+            'starts_in_seconds': 0,
+        }
+    now = stored_now()
+    locked = now < session.scheduled_start_at
+    remaining = max(0, math.ceil((aware(session.scheduled_start_at) - aware(now)).total_seconds())) if locked else 0
+    return {
+        'locked': locked,
+        'scheduled_start_iso': timestamp_iso(session.scheduled_start_at),
+        'server_now_iso': timestamp_iso(now),
+        'scheduled_start_display': format_kyiv(session.scheduled_start_at, '%d.%m.%Y о %H:%M'),
+        'starts_in_seconds': remaining,
+    }
+
+
+def get_session_roster_data(db: Session, session: models.TestSession, *, enforce_schedule: bool = False):
     from app.services.roster_service import resolve_roster_class
     from app.services.test_service import question_counts
-    group, error = resolve_roster_class(db, session.test, session.roster_class_id)
+    schedule = _schedule_payload(session)
+    if enforce_schedule and schedule['locked']:
+        return {
+            **schedule,
+            'is_group': False,
+            'required': False,
+            'allow_outside_class': False,
+            'available': False,
+            'class_id': None,
+            'error': '',
+            'title': session.test.title if session.test else '',
+            'subject': session.display_subject_name or '',
+            'class_name': session.display_class_name or '',
+            'time_limit': session.test.time_limit_minutes if session.test else None,
+            **question_counts(db, session.test),
+            'students': [],
+        }
+    group, error = resolve_roster_class(db, session.test, session.roster_class_id, explicit_class_name=session.class_name)
     group_id = group.id if group else None
     return {
+        **schedule,
+        'is_group': False,
         'required': bool(session.roster_class_id or error),
         'allow_outside_class': bool(session.test and session.test.allow_outside_class),
         'available': bool(group_id),
@@ -303,10 +356,38 @@ def get_session_roster_data(db: Session, session: models.TestSession):
 
 @router.get('/api/session-roster')
 def session_roster(code: str, db: Session = Depends(get_db)):
-    session = db.query(models.TestSession).filter_by(access_code=code.strip().upper(), is_active=True).first()
-    if not session:
-        raise HTTPException(404, 'Активну сесію не знайдено.')
-    return get_session_roster_data(db, session)
+    clean_code = code.strip().upper()
+    session = db.query(models.TestSession).filter_by(access_code=clean_code, is_active=True).first()
+    if session:
+        return get_session_roster_data(db, session, enforce_schedule=True)
+    group_sessions = db.query(models.TestSession).filter_by(
+        shared_code=clean_code, is_active=True
+    ).order_by(models.TestSession.id.asc()).all()
+    if group_sessions:
+        from app.services.test_service import question_counts
+        from app.time_utils import format_kyiv
+        first = group_sessions[0]
+        return {
+            'is_group': True,
+            'locked': False,
+            'shared_code': clean_code,
+            'title': first.test.title if first.test else '',
+            'subject': first.display_subject_name or '',
+            'class_name': '',
+            'time_limit': first.test.time_limit_minutes if first.test else None,
+            **question_counts(db, first.test),
+            'classes': [
+                {
+                    'access_code': s.access_code,
+                    'class_name': s.display_class_name or 'Клас не вказано',
+                    'locked': s.is_scheduled_locked,
+                    'scheduled_start_display': format_kyiv(s.scheduled_start_at, '%d.%m.%Y о %H:%M') if s.scheduled_start_at else None,
+                }
+                for s in group_sessions
+            ],
+            'students': [],
+        }
+    raise HTTPException(404, 'Активну сесію не знайдено.')
 
 
 @router.api_route('/teacher/roster-sync', methods=['GET', 'POST'])
@@ -498,8 +579,8 @@ async def integration_ui(request: Request, db: Session = Depends(get_db), teache
                 # The teacher's own test metadata already names its class and subject.
                 # Prepare only missing context after this explicit teacher action.
                 for session in db.query(models.TestSession).join(models.Test).filter(models.Test.teacher_id == teacher.id):
-                    if not session.roster_class_id and session.test.class_name:
-                        name = session.test.class_name.strip()
+                    if not session.roster_class_id and (session.class_name or (session.test and session.test.class_name)):
+                        name = (session.class_name or session.test.class_name).strip()
                         group = db.query(models.RosterClass).filter_by(name=name).first()
                         if group is None:
                             number = re.match(r'\d{1,2}', name)

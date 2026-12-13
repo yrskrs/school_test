@@ -4,6 +4,9 @@
 {% block body_class %}auth-page{% endblock %}
 
 {% block content %}
+{% set card_session = session or group_meta %}
+{% set is_locked = schedule_info.locked if schedule_info is defined else false %}
+{% set is_group_mode = (group_sessions | length > 0) if group_sessions is defined else false %}
 <div class="auth-card student-auth-card">
   <div class="auth-logo student-logo">
     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -14,30 +17,44 @@
   <h1 class="auth-title">Вхід на тест</h1>
 
   <!-- Картка з темою тесту (уроку) та класом -->
-  <div class="test-session-info-card" id="session-info-card" {% if not session %}style="display: none;"{% endif %}>
+  <div class="test-session-info-card" id="session-info-card" {% if not card_session %}style="display: none;"{% endif %}>
     <div class="session-info-badge-row">
       <span class="session-class-pill" id="session-class-badge" {% if not (session and session.display_class_name) %}style="display: none;"{% endif %}>
         🎓 <strong id="session-class-text">{{ session.display_class_name if session else '' }}</strong>
       </span>
-      <span class="session-subject-pill" id="session-subject-badge" {% if not (session and session.display_subject_name) %}style="display: none;"{% endif %}>
-        📚 <span id="session-subject-text">{{ session.display_subject_name if session else '' }}</span>
+      <span class="session-subject-pill" id="session-subject-badge" {% if not (card_session and card_session.display_subject_name) %}style="display: none;"{% endif %}>
+        📚 <span id="session-subject-text">{{ card_session.display_subject_name if card_session else '' }}</span>
       </span>
     </div>
     <h2 class="session-test-title" id="session-test-title">
-      {{ session.test.title if session else 'Тестування' }}
+      {{ card_session.test.title if card_session else 'Тестування' }}
     </h2>
     <div class="session-meta-row" id="session-meta-row">
-      {% if session and session.test.time_limit_minutes %}
-      <span class="session-meta-chip" id="session-meta-time">⏱ {{ session.test.time_limit_minutes }} хв</span>
+      {% if card_session and card_session.test.time_limit_minutes %}
+      <span class="session-meta-chip" id="session-meta-time">⏱ {{ card_session.test.time_limit_minutes }} хв</span>
       {% endif %}
-      {% if session %}
+      {% if card_session %}
       <span class="session-meta-chip" id="session-meta-questions">Усього в тесті: {{ question_counts.question_count }}</span>
       <span class="session-meta-chip" id="session-meta-assigned">Буде задано: {{ question_counts.assigned_question_count }}</span>
       {% endif %}
     </div>
   </div>
 
-  {% if not session %}
+  <!-- Таймер очікування до запланованого початку тесту -->
+  <div class="scheduled-lock-card" id="scheduled-lock-card" {% if not is_locked %}hidden{% endif %} role="status" aria-live="polite">
+    <div class="scheduled-lock-icon">⏳</div>
+    <h3 class="scheduled-lock-title">Тест ще не розпочався</h3>
+    <p class="scheduled-lock-desc">
+      Доступ відкриється: <strong id="scheduled-start-display">{{ schedule_info.scheduled_start_display if is_locked else '' }}</strong>
+    </p>
+    <div class="scheduled-countdown-box">
+      <span class="scheduled-countdown-label">До початку залишилось:</span>
+      <div class="scheduled-countdown-timer" id="scheduled-countdown-timer">--:--:--</div>
+    </div>
+    <p class="form-hint" style="margin-bottom:0;">Сторінка автоматично відкриє доступ, щойно настане час початку.</p>
+  </div>
+
+  {% if not card_session %}
   <p class="auth-subtitle" id="auth-default-subtitle">Введіть код доступу для проходження тесту</p>
   {% endif %}
 
@@ -53,8 +70,24 @@
   {% endif %}
 
   <form method="post" action="/student/login" class="auth-form" id="student-login-form">
+    <input type="hidden" name="shared_code" id="shared_code_input" value="{{ shared_code or '' }}">
+
+    <!-- 0. Вибір класу для спільного посилання -->
+    <div class="form-group shared-class-group" id="shared-class-group" {% if not is_group_mode %}style="display: none;"{% endif %}>
+      <label for="shared_class_select">Ваш клас</label>
+      <select name="selected_class_code" id="shared_class_select" class="roster-select-input" {% if not is_group_mode %}disabled{% endif %}>
+        <option value="">— Оберіть ваш клас —</option>
+        {% if is_group_mode %}
+          {% for gs in group_sessions %}
+          <option value="{{ gs.access_code }}" {% if selected_class_code == gs.access_code or (session and session.access_code == gs.access_code) %}selected{% endif %}>{{ gs.display_class_name or 'Клас не вказано' }}{% if gs.is_scheduled_locked %} (початок {{ gs.scheduled_start_at|kyiv_datetime('%d.%m.%Y о %H:%M') }}){% endif %}</option>
+          {% endfor %}
+        {% endif %}
+      </select>
+      <p class="form-hint">Після вибору класу завантажиться список учнів саме цього класу.</p>
+    </div>
+
     <!-- 1. Секція списку класу (Учень зі списку класу — ЗВЕРХУ) -->
-    <div class="form-group roster-select-group" id="roster-select-group" {% if not roster_available %}style="display: none;"{% endif %}>
+    <div class="form-group roster-select-group" id="roster-select-group" {% if not roster_available or is_locked or (is_group_mode and not session) %}style="display: none;"{% endif %}>
       <label for="roster_student_id">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -3px; margin-right: 4px; color: var(--primary);">
           <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
@@ -62,7 +95,7 @@
         </svg>
         Учень зі списку класу
       </label>
-      <select name="roster_student_id" id="roster_student_id" class="roster-select-input" {% if other_student %}disabled{% endif %}>
+      <select name="roster_student_id" id="roster_student_id" class="roster-select-input" {% if other_student or is_locked %}disabled{% endif %}>
         <option value="">— Оберіть себе зі списку —</option>
         {% if roster_students %}
           {% for s in roster_students %}
@@ -82,7 +115,7 @@
     </div>
 
     <!-- 2. Вікно введення "Ім'я та прізвище" (З'ЯВЛЯЄТЬСЯ ТІЛЬКИ ПІД ГАЛОЧКОЮ АБО ЯКЩО СПИСКУ НЕМАЄ) -->
-    <div class="form-group manual-name-group" id="manual-name-group" {% if roster_available and not other_student %}style="display: none;"{% endif %}>
+    <div class="form-group manual-name-group" id="manual-name-group" {% if (roster_available and not other_student) or is_locked or (is_group_mode and not session) %}style="display: none;"{% endif %}>
       <label for="student_name">Ім'я та прізвище</label>
       <input
         type="text"
@@ -91,7 +124,7 @@
         placeholder="Іваненко Іван"
         value="{{ student_name if student_name is defined else '' }}"
         autocomplete="name"
-        {% if not roster_available or other_student %}required{% endif %}
+        {% if (not roster_available or other_student) and not is_locked and not (is_group_mode and not session) %}required{% endif %}
       />
       <p class="form-hint">Введіть ваше справжнє прізвище та ім'я</p>
     </div>
@@ -119,7 +152,7 @@
     {% endif %}
 
     <p class="form-hint" id="roster-status" role="status" aria-live="polite" hidden></p>
-    <button type="submit" class="btn btn-primary btn-full btn-student" id="btn-submit-login" {% if roster_error %}disabled{% endif %}>Увійти на тест</button>
+    <button type="submit" class="btn btn-primary btn-full btn-student" id="btn-submit-login" {% if roster_error or is_locked or (is_group_mode and not session) %}disabled{% endif %} {% if is_locked %}style="display: none;"{% endif %}>Увійти на тест</button>
   </form>
 
   <div class="auth-divider"></div>
@@ -133,6 +166,9 @@
 <script>
 (function() {
   const codeInput = document.querySelector('[name="access_code"]');
+  const sharedCodeInput = document.getElementById('shared_code_input');
+  const sharedClassGroup = document.getElementById('shared-class-group');
+  const sharedClassSelect = document.getElementById('shared_class_select');
   const rosterSelect = document.getElementById('roster_student_id');
   const rosterGroup = document.getElementById('roster-select-group');
   const manualNameGroup = document.getElementById('manual-name-group');
@@ -151,44 +187,130 @@
   const sessionMetaRow = document.getElementById('session-meta-row');
   const defaultSubtitle = document.getElementById('auth-default-subtitle');
 
+  const lockCard = document.getElementById('scheduled-lock-card');
+  const lockStartDisplay = document.getElementById('scheduled-start-display');
+  const lockCountdownEl = document.getElementById('scheduled-countdown-timer');
+
   let hasRoster = {{ 'true' if roster_available else 'false' }};
   let allowOutsideClass = {{ 'true' if allow_outside_class else 'false' }};
+  let isGroupMode = {{ 'true' if is_group_mode else 'false' }};
+  let isScheduledLocked = {{ 'true' if is_locked else 'false' }};
+  let initialSchedule = {{ (schedule_info if schedule_info is defined else {'locked': false}) | tojson }};
   let revision = 0;
   let loading = false;
   let rosterError = {{ roster_error | default('') | tojson }};
-  let lastSuccessfulCode = {{ (session.access_code if session else '') | tojson }};
+  let lastSuccessfulCode = {{ (session.access_code if session else (shared_code if shared_code else '')) | tojson }};
   let rosterTimer = null;
   let activeController = null;
+  let countdownInterval = null;
 
   function showStatus(message) {
     statusMessage.textContent = message;
     statusMessage.hidden = !message;
   }
 
+  function formatCountdown(totalSeconds) {
+    const sec = Math.max(0, Math.floor(totalSeconds));
+    const days = Math.floor(sec / 86400);
+    const hours = Math.floor((sec % 86400) / 3600);
+    const mins = Math.floor((sec % 3600) / 60);
+    const rem = sec % 60;
+    const pad = n => String(n).padStart(2, '0');
+    const hms = `${pad(hours)}:${pad(mins)}:${pad(rem)}`;
+    return days > 0 ? `${days} д ${hms}` : hms;
+  }
+
+  function stopCountdown() {
+    if (countdownInterval) {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+    }
+  }
+
+  function startCountdown(scheduleData) {
+    stopCountdown();
+    if (!scheduleData || !scheduleData.locked) {
+      isScheduledLocked = false;
+      if (lockCard) lockCard.hidden = true;
+      return;
+    }
+    isScheduledLocked = true;
+    if (lockCard) lockCard.hidden = false;
+    if (lockStartDisplay && scheduleData.scheduled_start_display) {
+      lockStartDisplay.textContent = scheduleData.scheduled_start_display;
+    }
+
+    const startTargetMs = scheduleData.scheduled_start_iso ? Date.parse(scheduleData.scheduled_start_iso) : null;
+    const serverNowMs = scheduleData.server_now_iso ? Date.parse(scheduleData.server_now_iso) : null;
+    const clockOffsetMs = (startTargetMs && serverNowMs) ? (serverNowMs - Date.now()) : 0;
+    const fallbackTargetMs = Date.now() + ((scheduleData.starts_in_seconds || 0) * 1000);
+    const targetMs = startTargetMs || fallbackTargetMs;
+
+    function tick() {
+      const remainingMs = targetMs - (Date.now() + clockOffsetMs);
+      const remainingSec = Math.ceil(remainingMs / 1000);
+      if (lockCountdownEl) {
+        lockCountdownEl.textContent = formatCountdown(Math.max(0, remainingSec));
+      }
+      if (remainingMs <= 0) {
+        stopCountdown();
+        const activeCode = (isGroupMode && sharedClassSelect && sharedClassSelect.value)
+          ? sharedClassSelect.value
+          : (codeInput ? codeInput.value.trim() : '');
+        if (activeCode) {
+          setTimeout(() => loadRosterAndInfo(activeCode), 350);
+        }
+      }
+    }
+
+    tick();
+    countdownInterval = setInterval(tick, 1000);
+  }
+
   function clearSessionInfo() {
     sessionInfoCard.style.display = 'none';
     if (defaultSubtitle) defaultSubtitle.style.display = 'block';
     rosterSelect.replaceChildren(new Option('— Оберіть себе зі списку —', ''));
+    stopCountdown();
+    isScheduledLocked = false;
+    if (lockCard) lockCard.hidden = true;
   }
 
   function updateViewMode() {
-    submitButton.disabled = loading || Boolean(rosterError) || !codeInput.value.trim();
+    const classSelected = !isGroupMode || (sharedClassSelect && Boolean(sharedClassSelect.value));
+    if (sharedClassGroup && sharedClassSelect) {
+      sharedClassGroup.style.display = isGroupMode ? 'block' : 'none';
+      sharedClassSelect.disabled = !isGroupMode;
+      sharedClassSelect.required = isGroupMode;
+    }
+
+    if (isScheduledLocked || !classSelected) {
+      rosterGroup.style.display = 'none';
+      manualNameGroup.style.display = 'none';
+      studentNameInput.required = false;
+      rosterSelect.disabled = true;
+      rosterSelect.required = false;
+      otherToggle.style.display = 'none';
+      otherCheckbox.disabled = true;
+      submitButton.disabled = true;
+      submitButton.style.display = isScheduledLocked ? 'none' : '';
+      return;
+    }
+
+    submitButton.style.display = '';
+    submitButton.disabled = loading || Boolean(rosterError) || !codeInput.value.trim() || !classSelected;
     otherToggle.style.display = hasRoster && allowOutsideClass ? 'block' : 'none';
     otherCheckbox.disabled = !hasRoster || !allowOutsideClass;
     if (otherCheckbox.disabled) otherCheckbox.checked = false;
     if (hasRoster) {
-      // Список класу доступний:
       rosterGroup.style.display = 'block';
-
       if (otherCheckbox.checked) {
-        // Учень вибрав "Мене немає у списку — введу ім’я самостійно":
         manualNameGroup.style.display = 'block';
         studentNameInput.required = true;
         rosterSelect.disabled = true;
         rosterSelect.required = false;
         studentNameInput.focus();
       } else {
-        // Учень вибирає себе зі списку:
         manualNameGroup.style.display = 'none';
         studentNameInput.required = false;
         rosterSelect.disabled = false;
@@ -200,7 +322,6 @@
         }
       }
     } else {
-      // Списку класу немає (звичайний тест):
       rosterGroup.style.display = 'none';
       manualNameGroup.style.display = 'block';
       studentNameInput.required = true;
@@ -209,18 +330,60 @@
     }
   }
 
-  // Встановлюємо правильний початковий вигляд без затримок
+  function applySessionMetadata(data) {
+    if (sessionInfoCard && data.title) {
+      sessionInfoCard.style.display = 'block';
+      if (defaultSubtitle) defaultSubtitle.style.display = 'none';
+      if (sessionTestTitle) sessionTestTitle.textContent = data.title;
+
+      if (data.class_name && sessionClassText) {
+        sessionClassText.textContent = data.class_name;
+        if (sessionClassBadge) sessionClassBadge.style.display = 'inline-flex';
+      } else if (sessionClassBadge) {
+        sessionClassBadge.style.display = 'none';
+      }
+
+      if (data.subject && sessionSubjectText) {
+        sessionSubjectText.textContent = data.subject;
+        if (sessionSubjectBadge) sessionSubjectBadge.style.display = 'inline-flex';
+      } else if (sessionSubjectBadge) {
+        sessionSubjectBadge.style.display = 'none';
+      }
+
+      if (sessionMetaRow) {
+        sessionMetaRow.replaceChildren();
+        function addMeta(text, id) {
+          const chip = document.createElement('span');
+          chip.className = 'session-meta-chip';
+          if (id) chip.id = id;
+          chip.textContent = text;
+          sessionMetaRow.appendChild(chip);
+        }
+        if (data.time_limit) {
+          addMeta('⏱ ' + data.time_limit + ' хв', 'session-meta-time');
+        }
+        addMeta('Усього в тесті: ' + data.question_count, 'session-meta-questions');
+        addMeta('Буде задано: ' + data.assigned_question_count, 'session-meta-assigned');
+      }
+    }
+  }
+
+  if (initialSchedule && initialSchedule.locked) {
+    startCountdown(initialSchedule);
+  }
   updateViewMode();
 
-  async function loadRosterAndInfo() {
+  async function loadRosterAndInfo(overrideCode) {
     clearTimeout(rosterTimer);
     rosterTimer = null;
     if (activeController) activeController.abort();
     const current = ++revision;
-    const code = codeInput ? codeInput.value.trim() : '';
+    const code = (overrideCode !== undefined ? overrideCode : (codeInput ? codeInput.value.trim() : '')).trim();
     if (!code) {
       hasRoster = false;
       allowOutsideClass = false;
+      isGroupMode = false;
+      if (sharedCodeInput) sharedCodeInput.value = '';
       loading = false;
       rosterError = '';
       clearSessionInfo();
@@ -230,7 +393,7 @@
     }
 
     loading = true;
-    showStatus('Завантаження списку учнів…');
+    showStatus('Завантаження даних тесту…');
     updateViewMode();
     const controller = new AbortController();
     activeController = controller;
@@ -241,6 +404,8 @@
       if (!response.ok) {
         hasRoster = false;
         allowOutsideClass = false;
+        isGroupMode = false;
+        if (sharedCodeInput) sharedCodeInput.value = '';
         rosterError = response.status === 404 ? 'Невірний код доступу або сесія завершена' : 'Не вдалося отримати список учнів. Повторіть введення коду.';
         clearSessionInfo();
         showStatus(rosterError);
@@ -249,42 +414,50 @@
       const data = await response.json();
       if (current !== revision) return;
 
-      // Оновлюємо картку з інформацією про тему тесту та клас
-      if (sessionInfoCard && data.title) {
-        sessionInfoCard.style.display = 'block';
-        if (defaultSubtitle) defaultSubtitle.style.display = 'none';
-        if (sessionTestTitle) sessionTestTitle.textContent = data.title;
+      applySessionMetadata(data);
 
-        if (data.class_name && sessionClassText) {
-          sessionClassText.textContent = data.class_name;
-          if (sessionClassBadge) sessionClassBadge.style.display = 'inline-flex';
-        } else if (sessionClassBadge) {
-          sessionClassBadge.style.display = 'none';
-        }
+      if (data.is_group) {
+        isGroupMode = true;
+        if (sharedCodeInput) sharedCodeInput.value = data.shared_code || code.toUpperCase();
+        hasRoster = false;
+        allowOutsideClass = false;
+        rosterError = '';
+        stopCountdown();
+        isScheduledLocked = false;
+        if (lockCard) lockCard.hidden = true;
+        lastSuccessfulCode = code.toUpperCase();
 
-        if (data.subject && sessionSubjectText) {
-          sessionSubjectText.textContent = data.subject;
-          if (sessionSubjectBadge) sessionSubjectBadge.style.display = 'inline-flex';
-        } else if (sessionSubjectBadge) {
-          sessionSubjectBadge.style.display = 'none';
+        const prevSelected = sharedClassSelect.value;
+        sharedClassSelect.replaceChildren(new Option('— Оберіть ваш клас —', ''));
+        (data.classes || []).forEach(c => {
+          const suffix = c.locked && c.scheduled_start_display ? ` (початок ${c.scheduled_start_display})` : '';
+          sharedClassSelect.add(new Option(c.class_name + suffix, c.access_code));
+        });
+        if (prevSelected && Array.from(sharedClassSelect.options).some(o => o.value === prevSelected)) {
+          sharedClassSelect.value = prevSelected;
         }
-
-        if (sessionMetaRow) {
-          sessionMetaRow.replaceChildren();
-          function addMeta(text, id) {
-            const chip = document.createElement('span');
-            chip.className = 'session-meta-chip';
-            if (id) chip.id = id;
-            chip.textContent = text;
-            sessionMetaRow.appendChild(chip);
-          }
-          if (data.time_limit) {
-            addMeta('⏱ ' + data.time_limit + ' хв', 'session-meta-time');
-          }
-          addMeta('Усього в тесті: ' + data.question_count, 'session-meta-questions');
-          addMeta('Буде задано: ' + data.assigned_question_count, 'session-meta-assigned');
-        }
+        showStatus(sharedClassSelect.value ? '' : 'Оберіть ваш клас зі списку вище.');
+        return;
       }
+
+      if (overrideCode === undefined) {
+        isGroupMode = false;
+        if (sharedCodeInput) sharedCodeInput.value = '';
+      }
+
+      if (data.locked) {
+        hasRoster = false;
+        allowOutsideClass = false;
+        rosterError = '';
+        lastSuccessfulCode = code.toUpperCase();
+        startCountdown(data);
+        showStatus('');
+        return;
+      }
+
+      stopCountdown();
+      isScheduledLocked = false;
+      if (lockCard) lockCard.hidden = true;
 
       hasRoster = Boolean(data.required || data.available || (data.students && data.students.length > 0));
       allowOutsideClass = Boolean(data.allow_outside_class);
@@ -312,7 +485,7 @@
         hasRoster = false;
         allowOutsideClass = false;
         clearSessionInfo();
-        rosterError = 'Не вдалося отримати список учнів. Перевірте зв’язок і повторіть введення коду.';
+        rosterError = 'Не вдалося отримати список учнів. Перевірьте зв’язок і повторіть введення коду.';
       }
       showStatus(rosterError || 'Не вдалося оновити список. Показано останній отриманий список учнів.');
     } finally {
@@ -322,6 +495,27 @@
         updateViewMode();
       }
     }
+  }
+
+  if (sharedClassSelect) {
+    sharedClassSelect.addEventListener('change', function() {
+      rosterSelect.value = '';
+      studentNameInput.value = '';
+      otherCheckbox.checked = false;
+      if (sharedClassSelect.value) {
+        loadRosterAndInfo(sharedClassSelect.value);
+      } else {
+        hasRoster = false;
+        allowOutsideClass = false;
+        rosterError = '';
+        stopCountdown();
+        isScheduledLocked = false;
+        if (lockCard) lockCard.hidden = true;
+        if (sessionClassBadge) sessionClassBadge.style.display = 'none';
+        showStatus('Оберіть ваш клас зі списку вище.');
+        updateViewMode();
+      }
+    });
   }
 
   rosterSelect.addEventListener('change', function() {
@@ -340,27 +534,25 @@
     updateViewMode();
   });
 
-  // Завантажуємо дані при вводі коду доступу (якщо поле активне)
   if (codeInput && !codeInput.readOnly && codeInput.type !== 'hidden') {
     codeInput.addEventListener('input', () => {
       clearTimeout(rosterTimer);
       ++revision;
       if (activeController) activeController.abort();
+      isGroupMode = false;
+      if (sharedClassSelect) sharedClassSelect.value = '';
       loading = true;
       showStatus('Перевірка коду…');
       updateViewMode();
-      rosterTimer = setTimeout(loadRosterAndInfo, 300);
+      rosterTimer = setTimeout(() => loadRosterAndInfo(), 300);
     });
     codeInput.addEventListener('change', () => {
       if (rosterTimer !== null) loadRosterAndInfo();
     });
   }
 
-  // Завантажуємо при завантаженні сторінки (якщо код уже є в URL)
-  // Prefilled pages already contain server-rendered metadata and the roster.
   if (!lastSuccessfulCode) loadRosterAndInfo();
 
-  // Захист від подвійного натискання при вході
   const loginForm = document.getElementById('student-login-form');
   if (loginForm && submitButton) {
     loginForm.addEventListener('submit', function() {
